@@ -96,10 +96,10 @@ class UserPetsDuelRepository extends Repository
 	{
 		/** @var UserPetsDuel|null */
 		return $this->finder('Sylphian\UserPets:UserPetsDuel')
-			->whereOr([
-				['challenger_pet_id', '=', $petAId, 'opponent_pet_id', '=', $petBId],
-				['challenger_pet_id', '=', $petBId, 'opponent_pet_id', '=', $petAId],
-			])
+			->whereOr(
+				[['challenger_pet_id', $petAId], ['opponent_pet_id', $petBId]],
+				[['challenger_pet_id', $petBId], ['opponent_pet_id', $petAId]]
+			)
 			->where('status', 'pending')
 			->fetchOne();
 	}
