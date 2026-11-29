@@ -4,6 +4,7 @@ namespace Sylphian\UserPets\Pub\Controller;
 
 use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Entity\UserPets;
+use Sylphian\UserPets\Entity\UserPetsDuel;
 use Sylphian\UserPets\Service\DuelChallengeResult;
 use XF\Mvc\ParameterBag;
 use XF\Mvc\Reply\Error;
@@ -165,6 +166,11 @@ class UserPetDuel extends AbstractController
 			return $this->error(\XF::phrase('sylphian_userpets_invalid_duel'));
 		}
 
+		if (!$this->isPost())
+		{
+			return $this->respondView($duelId, true);
+		}
+
 		$visitor = \XF::visitor();
 
 		/** @var \Sylphian\UserPets\Service\UserPetDuel $duelService */
@@ -178,11 +184,10 @@ class UserPetDuel extends AbstractController
 			]));
 		}
 
-		$reply = $this->redirect($this->buildLink('index'));
-		$reply->setJsonParam('success', true);
-		$reply->setJsonParam('message', \XF::phrase('sylphian_userpets_duel_accepted_successfully'));
-
-		return $reply;
+		return $this->redirect(
+			$this->buildLink('account/alerts'),
+			\XF::phrase('sylphian_userpets_duel_accepted_successfully')
+		);
 	}
 
 	/**
@@ -199,6 +204,11 @@ class UserPetDuel extends AbstractController
 			return $this->error(\XF::phrase('sylphian_userpets_invalid_duel'));
 		}
 
+		if (!$this->isPost())
+		{
+			return $this->respondView($duelId, false);
+		}
+
 		$visitor = \XF::visitor();
 
 		/** @var \Sylphian\UserPets\Service\UserPetDuel $duelService */
@@ -212,11 +222,28 @@ class UserPetDuel extends AbstractController
 			]));
 		}
 
-		$reply = $this->redirect($this->buildLink('index'));
-		$reply->setJsonParam('success', true);
-		$reply->setJsonParam('message', \XF::phrase('sylphian_userpets_duel_rejected_successfully'));
+		return $this->redirect(
+			$this->buildLink('account/alerts'),
+			\XF::phrase('sylphian_userpets_duel_rejected_successfully')
+		);
+	}
 
-		return $reply;
+	/**
+	 * Accept and decline change state, so a plain link only shows this confirmation and the form posts with a CSRF token.
+	 */
+	private function respondView(int $duelId, bool $accept): View|Error
+	{
+		/** @var UserPetsDuel|null $duel */
+		$duel = $this->em()->find('Sylphian\UserPets:UserPetsDuel', $duelId);
+		if (!$duel)
+		{
+			return $this->error(\XF::phrase('sylphian_userpets_duel_error_not_found'));
+		}
+
+		return $this->view('Sylphian\UserPets:DuelRespond', 'sylphian_userpets_duel_respond', [
+			'duel' => $duel,
+			'accept' => $accept,
+		]);
 	}
 
 	/**
