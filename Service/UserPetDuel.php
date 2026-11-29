@@ -78,6 +78,9 @@ class UserPetDuel
 
 			$duel = $duelRepo->createDuelChallenge($challengerPetId, $opponentPetId);
 
+			$challengerPet->last_duel_time = \XF::$time;
+			$challengerPet->save();
+
 			$duelRepo->sendDuelChallengeAlert($duel);
 
 			return new DuelChallengeResult(DuelChallengeResult::SUCCESS, $duel);
@@ -153,8 +156,10 @@ class UserPetDuel
 			$duel = $duelRepo->updateDuelStatus($duelId, 'accepted');
 
 			$challengerPet->last_duel_time = \XF::$time;
-
 			$challengerPet->save();
+
+			$opponentPet->last_duel_time = \XF::$time;
+			$opponentPet->save();
 
 			$jobManager = $app->jobManager();
 			$jobManager->enqueue(
