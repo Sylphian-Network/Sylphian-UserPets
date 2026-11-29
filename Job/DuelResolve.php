@@ -82,27 +82,48 @@ class DuelResolve extends AbstractJob
 			$winExp = \XF::options()->sylphian_userpets_duel_win_exp;
 			$loseStats = \XF::options()->sylphian_userpets_duel_lose_stats;
 
-			if ($winExp > 0)
-			{
-				/** @var UserPetsRepository $petsRepo */
-				$petsRepo = $this->app->repository('Sylphian\UserPets:UserPets');
-				$petsRepo->awardPetExperience($winnerPet->user_id, $winExp, false);
-			}
-
-			if ($loseStats > 0)
-			{
-				$loserPet->hunger = max(0, $loserPet->hunger - $loseStats);
-				$loserPet->happiness = max(0, $loserPet->happiness - $loseStats);
-				$loserPet->sleepiness = max(0, $loserPet->sleepiness - $loseStats);
-				$loserPet->save();
-			}
-
 			/** @var UserPetsDuelRepository $duelRepo */
 			$duelRepo = $this->app->repository('Sylphian\UserPets:UserPetsDuel');
-			$duelRepo->updateDuelStatus($duelId, 'completed', [
-				'winner_pet_id' => $winnerPet->pet_id,
-				'loser_pet_id' => $loserPet->pet_id,
-			]);
+			$db = $this->app->db();
+
+			// Closing the duel first, in the same transaction as the result, means a retry or a second
+			// runner finds it already completed and cannot apply the result again.
+			$db->beginTransaction();
+			try
+			{
+				$closed = $duelRepo->transitionStatus($duelId, 'accepted', 'completed', [
+					'winner_pet_id' => $winnerPet->pet_id,
+					'loser_pet_id' => $loserPet->pet_id,
+					'completed_at' => \XF::$time,
+				]);
+				if (!$closed)
+				{
+					$db->rollback();
+					return $this->complete();
+				}
+
+				if ($winExp > 0)
+				{
+					/** @var UserPetsRepository $petsRepo */
+					$petsRepo = $this->app->repository('Sylphian\UserPets:UserPets');
+					$petsRepo->awardPetExperience($winnerPet->user_id, $winExp, false);
+				}
+
+				if ($loseStats > 0)
+				{
+					$loserPet->hunger = max(0, $loserPet->hunger - $loseStats);
+					$loserPet->happiness = max(0, $loserPet->happiness - $loseStats);
+					$loserPet->sleepiness = max(0, $loserPet->sleepiness - $loseStats);
+					$loserPet->save(true, false);
+				}
+
+				$db->commit();
+			}
+			catch (\Throwable $e)
+			{
+				$db->rollback();
+				throw $e;
+			}
 
 			/** @var UserAlertRepository $alertRepo */
 			$alertRepo = $this->app->repository('XF:UserAlert');
