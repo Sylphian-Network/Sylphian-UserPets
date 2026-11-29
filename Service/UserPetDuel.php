@@ -139,15 +139,18 @@ class UserPetDuel
 
 			/** @var UserPetsDuelRepository $duelRepo */
 			$duelRepo = $app->repository('Sylphian\UserPets:UserPetsDuel');
-			$duel = $duelRepo->updateDuelStatus($duelId, 'accepted');
 
 			$challengerPet = $duel->ChallengerPet;
 			$opponentPet   = $duel->OpponentPet;
 
+			// Declining closes the duel, so it no longer blocks either pet from new challenges.
 			if (UserPetOptOut::isDisabledByUserId($challengerPet->user_id) || UserPetOptOut::isDisabledByUserId($opponentPet->user_id))
 			{
+				$duelRepo->updateDuelStatus($duelId, 'declined');
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_USER_DISABLED);
 			}
+
+			$duel = $duelRepo->updateDuelStatus($duelId, 'accepted');
 
 			$challengerPet->last_duel_time = \XF::$time;
 
