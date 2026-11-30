@@ -5,6 +5,7 @@ namespace Sylphian\UserPets;
 use Sylphian\Library\Install\SylInstallHelperTrait;
 use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Duel\AlgorithmRegistry;
+use Sylphian\UserPets\Repository\UserPetsDuelRepository;
 use Sylphian\UserPets\Repository\UserPetsRepository;
 use XF\AddOn\AbstractSetup;
 use XF\AddOn\StepRunnerInstallTrait;
@@ -14,6 +15,7 @@ use XF\Db\Schema\Alter;
 use XF\Db\Schema\Create;
 use XF\Entity\Option;
 use XF\Repository\OptionRepository;
+use XF\Repository\UserAlertRepository;
 
 class Setup extends AbstractSetup
 {
@@ -236,6 +238,25 @@ class Setup extends AbstractSetup
 		$this->removeUserField('syl_userpets_disable_pet');
 	}
 
+	public function uninstallStep8(): void
+	{
+		$db = $this->db();
+
+		// Deletes the add-on's alerts and corrects each user's unread and unviewed alert counts.
+		/** @var UserAlertRepository $alertRepo */
+		$alertRepo = $this->app()->repository(UserAlertRepository::class);
+		$contentIds = $db->fetchAllColumn(
+			'SELECT DISTINCT content_id FROM xf_user_alert WHERE content_type = ?',
+			'syl_userpet'
+		);
+		foreach ($contentIds AS $contentId)
+		{
+			$alertRepo->fastDeleteAlertsForContent('syl_userpet', $contentId);
+		}
+
+		$db->delete('xf_job', 'execute_class LIKE ?', $db->escapeLike('Sylphian\UserPets:', '?%'));
+	}
+
 	public function upgrade1010030Step1(): void
 	{
 		try
@@ -276,18 +297,15 @@ class Setup extends AbstractSetup
 
 	public function upgrade1020070Step2(): void
 	{
-		// Raw SQL: the entities may not match these tables mid-upgrade.
 		$db = $this->db();
+
+		/** @var UserPetsRepository $petRepo */
+		$petRepo = $this->app()->repository('Sylphian\UserPets:UserPets');
 		$dupes = $db->fetchAllColumn('SELECT user_id FROM xf_user_pets GROUP BY user_id HAVING COUNT(*) > 1');
 		foreach ($dupes AS $userId)
 		{
-			$ids = $db->fetchAllColumn('SELECT pet_id FROM xf_user_pets WHERE user_id = ? ORDER BY experience DESC, pet_id', $userId);
-			$keep = array_shift($ids);
-			foreach (['challenger_pet_id', 'opponent_pet_id', 'winner_pet_id', 'loser_pet_id'] AS $col)
-			{
-				$db->update('xf_user_pets_duels', [$col => $keep], $col . ' IN (' . $db->quote($ids) . ')');
-			}
-			$db->delete('xf_user_pets', 'pet_id IN (' . $db->quote($ids) . ')');
+			$petIds = $db->fetchAllColumn('SELECT pet_id FROM xf_user_pets WHERE user_id = ?', $userId);
+			$petRepo->mergePets(array_map('intval', $petIds));
 		}
 
 		$this->schemaManager()->alterTable('xf_user_pets', function (Alter $table)
@@ -331,5 +349,32 @@ class Setup extends AbstractSetup
 		/** @var OptionRepository $optionRepo */
 		$optionRepo = $this->app()->repository(OptionRepository::class);
 		$optionRepo->updateOption($option->option_id, $legacyKeys[$shortName] ?? 'default');
+	}
+
+	public function upgrade1020070Step4(): void
+	{
+		$db = $this->db();
+
+		$orphanPetIds = $db->fetchAllColumn('
+			SELECT pet.pet_id
+			FROM xf_user_pets AS pet
+			LEFT JOIN xf_user AS user ON (user.user_id = pet.user_id)
+			WHERE user.user_id IS NULL
+		');
+		if ($orphanPetIds)
+		{
+			/** @var UserPetsDuelRepository $duelRepo */
+			$duelRepo = $this->app()->repository('Sylphian\UserPets:UserPetsDuel');
+			$duelRepo->declineOpenDuels(array_map('intval', $orphanPetIds));
+
+			$db->delete('xf_user_pets', 'pet_id IN (' . $db->quote($orphanPetIds) . ')');
+		}
+
+		$db->query('
+			DELETE tutorial
+			FROM xf_user_pets_tutorials AS tutorial
+			LEFT JOIN xf_user AS user ON (user.user_id = tutorial.user_id)
+			WHERE user.user_id IS NULL
+		');
 	}
 }

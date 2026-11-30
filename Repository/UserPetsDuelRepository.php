@@ -80,6 +80,7 @@ class UserPetsDuelRepository extends Repository
 				INNER JOIN {$petsTable} p ON p.pet_id = d.loser_pet_id
 				WHERE d.status = 'completed'
 			) AS t
+			INNER JOIN xf_user AS u ON (u.user_id = t.user_id)
 			GROUP BY t.user_id
 			HAVING SUM(t.wins) > 0
 			ORDER BY wins DESC, t.user_id
@@ -139,6 +140,34 @@ class UserPetsDuelRepository extends Repository
 			'duel_id = ? AND status = ?',
 			[$duelId, $from]
 		) === 1;
+	}
+
+	/**
+	 * Declines every pending or accepted duel the pets are in. A queued result job then finds the duel
+	 * declined and does nothing.
+	 *
+	 * @param list<int> $petIds
+	 */
+	public function declineOpenDuels(array $petIds): void
+	{
+		if (!$petIds)
+		{
+			return;
+		}
+
+		$db = $this->db();
+		$quoted = $db->quote($petIds);
+		$duels = $db->fetchPairs("
+			SELECT duel_id, status
+			FROM xf_user_pets_duels
+			WHERE status IN ('pending', 'accepted')
+				AND (challenger_pet_id IN ({$quoted}) OR opponent_pet_id IN ({$quoted}))
+		");
+
+		foreach ($duels AS $duelId => $status)
+		{
+			$this->transitionStatus((int) $duelId, $status, 'declined');
+		}
 	}
 
 	/**
