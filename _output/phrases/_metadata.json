@@ -695,6 +695,12 @@
         "version_string": "1.1.0 Beta",
         "hash": "037b9554bbe93d81ce3f21a544f6315d"
     },
+    "sylphian_userpets_duel_accept_confirm.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "689c0bf8e12b11e9b78e32cc4a392c81"
+    },
     "sylphian_userpets_duel_accept_failed.txt": {
         "global_cache": false,
         "version_id": 1020070,
@@ -718,6 +724,12 @@
         "version_id": 1000010,
         "version_string": "1.0.0 Alpha",
         "hash": "4e717bf4dd2d399bc12cf23bdd976ec2"
+    },
+    "sylphian_userpets_duel_decline_confirm.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "f969be871be5c95d1283b2c1d43f963a"
     },
     "sylphian_userpets_duel_error_not_found.txt": {
         "global_cache": false,

@@ -190,7 +190,7 @@ class UserPetsSpritesheetRepository extends Repository
 		$basePath = $this->getBasePath();
 		$baseUrl  = $this->getBaseUrl();
 		$full     = $basePath . DIRECTORY_SEPARATOR . $filename;
-		$exists   = is_file($full);
+		$exists   = $this->isPlainFilename($filename) && is_file($full);
 
 		$entity = $this->findByFilename($filename);
 		if (!$entity)
@@ -251,25 +251,19 @@ class UserPetsSpritesheetRepository extends Repository
 		$basePath = $this->getBasePath();
 		File::createDirectory($basePath, false);
 
+		if ($origFilename !== '' && !$this->isPlainFilename($origFilename))
+		{
+			return ['error' => \XF::phrase('sylphian_userpets_error_invalid_file_path')];
+		}
+
 		$newFilename = $sanitize($input['filename'] ?? $origFilename);
-		if ($newFilename === '')
+		if (!$this->isPlainFilename($newFilename))
 		{
 			return ['error' => \XF::phrase('sylphian_userpets_error_invalid_filename')];
 		}
 
 		$origFull = $basePath . DIRECTORY_SEPARATOR . $origFilename;
 		$newFull  = $basePath . DIRECTORY_SEPARATOR . $newFilename;
-
-		if ($origFilename !== '')
-		{
-			$realBase = realpath($basePath) ?: $basePath;
-			$realOrig = file_exists($origFull) ? realpath($origFull) : $origFull;
-			$isUnder = $realOrig && str_starts_with($realOrig, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
-			if (!$isUnder)
-			{
-				return ['error' => \XF::phrase('sylphian_userpets_error_invalid_file_path')];
-			}
-		}
 
 		$entity = $this->findById($id);
 		if (!$entity && $origFilename !== '')
@@ -428,17 +422,17 @@ class UserPetsSpritesheetRepository extends Repository
 			return \XF::phrase('sylphian_userpets_error_no_file_specified')->render();
 		}
 
-		$basePath = $this->getBasePath();
-		$fullPath = $basePath . DIRECTORY_SEPARATOR . $filename;
+		if (!$this->isPlainFilename($filename))
+		{
+			return \XF::phrase('sylphian_userpets_error_invalid_file_path')->render();
+		}
 
-		$realBase = realpath($basePath) ?: $basePath;
-		$realFile = realpath($fullPath);
-		$isUnderBase = $realFile && str_starts_with($realFile, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
+		$fullPath = $this->getBasePath() . DIRECTORY_SEPARATOR . $filename;
 
 		$entity = $this->findByFilename($filename);
 
 		$errors = [];
-		if ($isUnderBase && is_file($fullPath))
+		if (is_file($fullPath))
 		{
 			try
 			{
@@ -489,29 +483,88 @@ class UserPetsSpritesheetRepository extends Repository
 		return $sylRepo->updateChoicesIfChanged('syl_userpets_spritesheet', $choices);
 	}
 
-	protected function buildSpritesheetChoices(): array
+	/**
+	 * @return array<string, string> choice key => label, as stored on the user field
+	 */
+	public function buildSpritesheetChoices(): array
 	{
+		$map = $this->getChoiceMap();
+
+		$stemCounts = [];
+		foreach ($map AS $row)
+		{
+			$stem = $this->makeChoiceKeyBase($row->filename);
+			$stemCounts[$stem] = ($stemCounts[$stem] ?? 0) + 1;
+		}
+
 		$choices = [];
-		$used = [];
-
-		$rows = $this->finder('Sylphian\\UserPets:UserPetsSpritesheet')
-			->order(['title', 'filename'])
-			->fetch();
-
-		foreach ($rows AS $row)
+		foreach ($map AS $key => $row)
 		{
 			$label = $row->title ?: pathinfo($row->filename, PATHINFO_FILENAME);
-			$key = $this->makeSafeChoiceKey($row->filename, $used);
+			if ($stemCounts[$this->makeChoiceKeyBase($row->filename)] > 1)
+			{
+				$label .= ' (' . strtolower(pathinfo($row->filename, PATHINFO_EXTENSION)) . ')';
+			}
 			$choices[$key] = $label;
 		}
 
 		return $choices;
 	}
 
-	protected function makeSafeChoiceKey(string $filename, array &$used): string
+	/**
+	 * Choice keys are derived from the filename and lose its case and extension, so the
+	 * real file can only be found through this map.
+	 *
+	 * @return array<string, UserPetsSpritesheet> choice key => row
+	 */
+	public function getChoiceMap(): array
+	{
+		$rows = $this->finder('Sylphian\\UserPets:UserPetsSpritesheet')
+			->order(['title', 'filename'])
+			->fetch();
+
+		$map = [];
+		$used = [];
+		foreach ($rows AS $row)
+		{
+			$map[$this->makeSafeChoiceKey($row->filename, $used)] = $row;
+		}
+
+		return $map;
+	}
+
+	/**
+	 * Accepts a choice key or a legacy filename value such as `sylphian_spritesheet.png`.
+	 *
+	 * @param array<string, UserPetsSpritesheet>|null $choiceMap from getChoiceMap(), to save a query
+	 */
+	public function resolveChoiceKey(string $value, ?array $choiceMap = null): ?string
+	{
+		$value = trim($value);
+		if ($value === '')
+		{
+			return null;
+		}
+
+		$map = $choiceMap ?? $this->getChoiceMap();
+		if (isset($map[$value]))
+		{
+			return $value;
+		}
+
+		$key = $this->makeChoiceKeyBase($value);
+		return isset($map[$key]) ? $key : null;
+	}
+
+	protected function makeChoiceKeyBase(string $filename): string
 	{
 		$base = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '_', pathinfo($filename, PATHINFO_FILENAME)));
-		$base = trim($base, '_') ?: 'sprite';
+		return trim($base, '_') ?: 'sprite';
+	}
+
+	protected function makeSafeChoiceKey(string $filename, array &$used): string
+	{
+		$base = $this->makeChoiceKeyBase($filename);
 
 		$key = $base;
 		$i = 1;

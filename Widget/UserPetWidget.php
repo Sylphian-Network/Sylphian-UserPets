@@ -3,6 +3,7 @@
 namespace Sylphian\UserPets\Widget;
 
 use Sylphian\Library\Logger\Logger;
+use Sylphian\UserPets\Entity\UserPetsSpritesheet;
 use Sylphian\UserPets\Helper\UserPetOptOut;
 use Sylphian\UserPets\Repository\UserPetsRepository;
 use Sylphian\UserPets\Repository\UserPetsSpritesheetRepository;
@@ -151,54 +152,38 @@ class UserPetWidget extends AbstractWidget
 	 */
 	protected function getSpritesheetRenderConfigForUser(?User $user): array
 	{
-		$defaultIdRaw = (string) \XF::options()->sylphian_userpets_default_spritesheet;
-		$defaultId = strtolower(pathinfo($defaultIdRaw, PATHINFO_FILENAME));
+		/** @var UserPetsSpritesheetRepository $ssRepo */
+		$ssRepo = $this->repository('Sylphian\\UserPets:UserPetsSpritesheetRepository');
+		$choiceMap = $ssRepo->getChoiceMap();
+		$basePath = rtrim($ssRepo->getBasePath(), DIRECTORY_SEPARATOR);
 
-		if ($defaultId === '')
+		$usableRow = function (string $value) use ($ssRepo, $choiceMap, $basePath): ?UserPetsSpritesheet
 		{
-			$defaultId = 'sylphian_spritesheet';
-		}
+			$key = $ssRepo->resolveChoiceKey($value, $choiceMap);
+			$row = $key !== null ? $choiceMap[$key] : null;
+			return ($row && is_file($basePath . DIRECTORY_SEPARATOR . $row->filename)) ? $row : null;
+		};
 
-		$selectedId = $defaultId;
-		$hadCustomSelection = false;
+		$defaultValue = (string) \XF::options()->sylphian_userpets_default_spritesheet;
+		$defaultEntity = $usableRow($defaultValue) ?? $usableRow('sylphian_spritesheet');
 
+		$selectedEntity = null;
 		if ($user?->user_id)
 		{
 			$custom = trim((string) ($user->Profile->custom_fields['syl_userpets_spritesheet'] ?? ''));
 			if ($custom !== '')
 			{
-				$hadCustomSelection = true;
-				$selectedId = strtolower(pathinfo($custom, PATHINFO_FILENAME));
+				$selectedEntity = $usableRow($custom);
 			}
 		}
 
-		$defaultFilename  = $defaultId . '.png';
-		$selectedFilename = $selectedId . '.png';
-
-		/** @var UserPetsSpritesheetRepository $ssRepo */
-		$ssRepo = $this->repository('Sylphian\\UserPets:UserPetsSpritesheetRepository');
-
-		$selectedEntity = method_exists($ssRepo, 'findByFilename')
-			? $ssRepo->findByFilename($selectedFilename)
-			: null;
-
-		$basePath = rtrim($ssRepo->getBasePath(), DIRECTORY_SEPARATOR);
-		$selectedFileExists = is_file($basePath . DIRECTORY_SEPARATOR . $selectedFilename);
-
-		$fellBackToDefault = false;
-
-		if (!$selectedEntity && !$selectedFileExists)
+		$usingDefault = !$selectedEntity;
+		if (!$selectedEntity)
 		{
-			$selectedFilename = $defaultFilename;
-			$fellBackToDefault = true;
+			$selectedEntity = $defaultEntity;
 		}
 
-		$usingDefault = (!$hadCustomSelection) || $fellBackToDefault;
-
-		if (!$selectedEntity && method_exists($ssRepo, 'findByFilename'))
-		{
-			$selectedEntity = $ssRepo->findByFilename($selectedFilename);
-		}
+		$selectedFilename = $selectedEntity?->filename ?? 'sylphian_spritesheet.png';
 
 		$frameW = $selectedEntity?->frame_width ?: 192;
 		$frameH = $selectedEntity?->frame_height ?: 192;

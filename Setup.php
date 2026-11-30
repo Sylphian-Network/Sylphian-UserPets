@@ -4,6 +4,7 @@ namespace Sylphian\UserPets;
 
 use Sylphian\Library\Install\SylInstallHelperTrait;
 use Sylphian\Library\Logger\Logger;
+use Sylphian\UserPets\Duel\AlgorithmRegistry;
 use Sylphian\UserPets\Repository\UserPetsRepository;
 use XF\AddOn\AbstractSetup;
 use XF\AddOn\StepRunnerInstallTrait;
@@ -11,6 +12,8 @@ use XF\AddOn\StepRunnerUninstallTrait;
 use XF\AddOn\StepRunnerUpgradeTrait;
 use XF\Db\Schema\Alter;
 use XF\Db\Schema\Create;
+use XF\Entity\Option;
+use XF\Repository\OptionRepository;
 
 class Setup extends AbstractSetup
 {
@@ -298,5 +301,35 @@ class Setup extends AbstractSetup
 	{
 		// Raw SQL: the UserPets entity may not match this table mid-upgrade.
 		$this->db()->query("UPDATE xf_user_pets SET state = LOWER(REPLACE(state, ' ', ''))");
+  }
+
+  public function upgrade1020070Step1(): void
+	{
+		/** @var Option|null $option */
+		$option = $this->app()->em()->find(Option::class, 'sylphian_userpets_duel_algorithm');
+		if (!$option)
+		{
+			return;
+		}
+
+		$value = (string) $option->option_value;
+		$keys = array_keys(AlgorithmRegistry::buildManager()->all());
+		if (in_array($value, $keys, true))
+		{
+			return;
+		}
+
+		// 1.0.0 stored the algorithm's class name rather than its key.
+		$legacyKeys = [
+			'DefaultAlgorithm' => 'default',
+			'CareBasedAlgorithm' => 'care',
+			'ExpBasedAlgorithm' => 'exp',
+			'WeightedAlgorithm' => 'weight',
+		];
+		$shortName = substr(strrchr('\\' . $value, '\\'), 1);
+
+		/** @var OptionRepository $optionRepo */
+		$optionRepo = $this->app()->repository(OptionRepository::class);
+		$optionRepo->updateOption($option->option_id, $legacyKeys[$shortName] ?? 'default');
 	}
 }
