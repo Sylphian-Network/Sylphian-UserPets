@@ -77,6 +77,11 @@ class SpritesheetManagement extends AbstractController
 		}
 
 		$repo = $this->repo();
+		if (!$repo->isPlainFilename($filename))
+		{
+			return $this->notFound();
+		}
+
 		$data = $repo->prepareEditData($filename);
 
 		return $this->view(
@@ -123,9 +128,14 @@ class SpritesheetManagement extends AbstractController
 	public function actionDelete(): View|Redirect|Error
 	{
 		$filename = $this->filter('file', 'str');
+		$repo = $this->repo();
+		if (!$repo->isPlainFilename($filename))
+		{
+			return $this->notFound();
+		}
+
 		if (!$this->isPost())
 		{
-			$repo = $this->repo();
 			return $this->view(
 				'Sylphian\\UserPets:SpritesheetManagement\\Delete',
 				'sylphian_userpets_spritesheets_delete',
@@ -133,12 +143,12 @@ class SpritesheetManagement extends AbstractController
 					'filename' => $filename,
 					'exists'   => is_file($repo->getBasePath() . DIRECTORY_SEPARATOR . $filename),
 					'url'      => $repo->getBaseUrl() . '/' . rawurlencode($filename),
-					'entity'   => $this->repo()->findByFilename($filename),
+					'entity'   => $repo->findByFilename($filename),
 				]
 			);
 		}
 
-		$result = $this->repo()->deleteByFilename($filename);
+		$result = $repo->deleteByFilename($filename);
 		if ($result !== true)
 		{
 			return $this->error((string) $result);

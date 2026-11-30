@@ -190,7 +190,7 @@ class UserPetsSpritesheetRepository extends Repository
 		$basePath = $this->getBasePath();
 		$baseUrl  = $this->getBaseUrl();
 		$full     = $basePath . DIRECTORY_SEPARATOR . $filename;
-		$exists   = is_file($full);
+		$exists   = $this->isPlainFilename($filename) && is_file($full);
 
 		$entity = $this->findByFilename($filename);
 		if (!$entity)
@@ -251,25 +251,19 @@ class UserPetsSpritesheetRepository extends Repository
 		$basePath = $this->getBasePath();
 		File::createDirectory($basePath, false);
 
+		if ($origFilename !== '' && !$this->isPlainFilename($origFilename))
+		{
+			return ['error' => \XF::phrase('sylphian_userpets_error_invalid_file_path')];
+		}
+
 		$newFilename = $sanitize($input['filename'] ?? $origFilename);
-		if ($newFilename === '')
+		if (!$this->isPlainFilename($newFilename))
 		{
 			return ['error' => \XF::phrase('sylphian_userpets_error_invalid_filename')];
 		}
 
 		$origFull = $basePath . DIRECTORY_SEPARATOR . $origFilename;
 		$newFull  = $basePath . DIRECTORY_SEPARATOR . $newFilename;
-
-		if ($origFilename !== '')
-		{
-			$realBase = realpath($basePath) ?: $basePath;
-			$realOrig = file_exists($origFull) ? realpath($origFull) : $origFull;
-			$isUnder = $realOrig && str_starts_with($realOrig, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
-			if (!$isUnder)
-			{
-				return ['error' => \XF::phrase('sylphian_userpets_error_invalid_file_path')];
-			}
-		}
 
 		$entity = $this->findById($id);
 		if (!$entity && $origFilename !== '')
@@ -428,17 +422,17 @@ class UserPetsSpritesheetRepository extends Repository
 			return \XF::phrase('sylphian_userpets_error_no_file_specified')->render();
 		}
 
-		$basePath = $this->getBasePath();
-		$fullPath = $basePath . DIRECTORY_SEPARATOR . $filename;
+		if (!$this->isPlainFilename($filename))
+		{
+			return \XF::phrase('sylphian_userpets_error_invalid_file_path')->render();
+		}
 
-		$realBase = realpath($basePath) ?: $basePath;
-		$realFile = realpath($fullPath);
-		$isUnderBase = $realFile && str_starts_with($realFile, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
+		$fullPath = $this->getBasePath() . DIRECTORY_SEPARATOR . $filename;
 
 		$entity = $this->findByFilename($filename);
 
 		$errors = [];
-		if ($isUnderBase && is_file($fullPath))
+		if (is_file($fullPath))
 		{
 			try
 			{
