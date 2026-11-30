@@ -2,7 +2,7 @@
 
 namespace Sylphian\UserPets\Option;
 
-use Sylphian\UserPets\Repository\UserPetsRepository;
+use Sylphian\UserPets\Repository\UserPetsSpritesheetRepository;
 use XF\Entity\Option;
 use XF\Option\AbstractOption;
 
@@ -28,18 +28,16 @@ class SpriteSheet extends AbstractOption
 			return true;
 		}
 
-		/** @var UserPetsRepository $repo */
-		$repo = \XF::repository('Sylphian\\UserPets:UserPets');
-		$choices = $repo->getAvailableSpriteSheets();
+		/** @var UserPetsSpritesheetRepository $repo */
+		$repo = \XF::repository('Sylphian\\UserPets:UserPetsSpritesheetRepository');
+		$key = $repo->resolveChoiceKey($value);
 
-		$id = strtolower(pathinfo($value, PATHINFO_FILENAME));
-
-		if (!array_key_exists($id, $choices))
+		if ($key === null)
 		{
 			return false;
 		}
 
-		$value = $id;
+		$value = $key;
 		return true;
 	}
 
@@ -56,9 +54,9 @@ class SpriteSheet extends AbstractOption
 
 	public static function getSpritesheetOptions(Option $option, array &$htmlParams): array
 	{
-		/** @var UserPetsRepository $repository */
-		$repository = \XF::repository('Sylphian\UserPets:UserPets');
-		$spriteSheets = $repository->getAvailableSpriteSheets();
+		/** @var UserPetsSpritesheetRepository $repository */
+		$repository = \XF::repository('Sylphian\\UserPets:UserPetsSpritesheetRepository');
+		$spriteSheets = $repository->buildSpritesheetChoices();
 
 		$options = [];
 		foreach ($spriteSheets AS $file => $label)
