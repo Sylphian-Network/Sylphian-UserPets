@@ -269,4 +269,10 @@ class Setup extends AbstractSetup
 			]);
 		}
 	}
+
+	public function upgrade1020070Step3(): void
+	{
+		// Raw SQL: the UserPets entity may not match this table mid-upgrade.
+		$this->db()->query("UPDATE xf_user_pets SET state = LOWER(REPLACE(state, ' ', ''))");
+	}
 }

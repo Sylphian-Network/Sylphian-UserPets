@@ -107,8 +107,8 @@ class PetManager
 	/**
 	 * Determines the pet's current state based on critical stats.
 	 *
-	 * If multiple stats are critical, their states are combined into a comma-separated string.
-	 * Defaults to 'Idle' if no stat is critical.
+	 * Stores the critical state keys joined with commas (e.g. 'hungry,tired'), or 'idle' when no stat is
+	 * critical. The renderer and UserPets::getStateLabel() both read these keys.
 	 */
 	protected function determineState(): void
 	{
@@ -122,7 +122,7 @@ class PetManager
 			}
 		}
 
-		$this->pet->state = $activeStates ? implode(', ', $activeStates) : 'Idle';
+		$this->pet->state = $activeStates ? implode(',', $activeStates) : 'idle';
 	}
 
 	/**

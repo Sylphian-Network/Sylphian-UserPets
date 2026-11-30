@@ -21,11 +21,16 @@ use XF\Mvc\Entity\Structure;
  * @property int    $last_duel_time
  * @property int    $created_at
  *
+ * GETTERS
+ * @property-read string $state_label
+ *
  * RELATIONS
  * @property User $User
  */
 class UserPets extends Entity
 {
+	public const array STATES = ['idle', 'hungry', 'tired', 'unhappy'];
+
 	public static function getStructure(Structure $structure): Structure
 	{
 		$structure->table = 'xf_user_pets';
@@ -46,7 +51,9 @@ class UserPets extends Entity
 			'created_at' => ['type' => self::UINT, 'default' => \XF::$time],
 		];
 
-		$structure->getters = [];
+		$structure->getters = [
+			'state_label' => true,
+		];
 
 		$structure->relations = [
 			'User' => [
@@ -58,6 +65,26 @@ class UserPets extends Entity
 		];
 
 		return $structure;
+	}
+
+	/**
+	 * @return list<string> the stored state keys, or ['idle'] when none are known
+	 */
+	public function getStateKeys(): array
+	{
+		$keys = array_values(array_intersect(explode(',', $this->state), self::STATES));
+
+		return $keys ?: ['idle'];
+	}
+
+	public function getStateLabel(): string
+	{
+		$labels = array_map(
+			fn (string $key) => \XF::phrase('sylphian_userpets_state_' . $key)->render(),
+			$this->getStateKeys()
+		);
+
+		return implode(', ', $labels);
 	}
 
 	protected function _preSave(): void
