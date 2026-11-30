@@ -6,6 +6,7 @@ use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Entity\UserPets;
 use Sylphian\UserPets\Helper\UserPetOptOut;
 use Sylphian\UserPets\Service\PetLeveling;
+use XF\Db\DuplicateKeyException;
 use XF\Entity\User;
 use XF\Mvc\Entity\Repository;
 use XF\PrintableException;
@@ -54,6 +55,11 @@ class UserPetsRepository extends Repository
 		try
 		{
 			$pet->save();
+		}
+		catch (DuplicateKeyException $e)
+		{
+			// Another request created this user's pet first, so use that one.
+			return $this->getUserPet($userId) ?? $pet;
 		}
 		catch (\Exception $e)
 		{

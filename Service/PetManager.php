@@ -82,15 +82,15 @@ class PetManager
 	 */
 	public function updateStats(): void
 	{
-		$elapsed = floor((\XF::$time - $this->pet->last_update) / 60);
-		$interval = max(1, \XF::options()->sylphian_userpets_stat_update_interval);
+		$elapsed = intdiv(\XF::$time - $this->pet->last_update, 60);
+		$interval = max(1, (int) \XF::options()->sylphian_userpets_stat_update_interval);
 
 		if ($elapsed < $interval)
 		{
 			return;
 		}
 
-		$intervals = floor($elapsed / $interval);
+		$intervals = intdiv($elapsed, $interval);
 
 		foreach ($this->stats AS $key => $stat)
 		{
@@ -99,15 +99,16 @@ class PetManager
 		}
 
 		$this->determineState();
-		$this->pet->last_update = \XF::$time;
+		// Only advance by whole intervals, so the leftover minutes count towards the next update.
+		$this->pet->last_update += $intervals * $interval * 60;
 		$this->pet->save();
 	}
 
 	/**
 	 * Determines the pet's current state based on critical stats.
 	 *
-	 * If multiple stats are critical, their states are combined into a comma-separated string.
-	 * Defaults to 'Idle' if no stat is critical.
+	 * Stores the critical state keys joined with commas (e.g. 'hungry,tired'), or 'idle' when no stat is
+	 * critical. The renderer and UserPets::getStateLabel() both read these keys.
 	 */
 	protected function determineState(): void
 	{
@@ -121,7 +122,7 @@ class PetManager
 			}
 		}
 
-		$this->pet->state = $activeStates ? implode(', ', $activeStates) : 'Idle';
+		$this->pet->state = $activeStates ? implode(',', $activeStates) : 'idle';
 	}
 
 	/**

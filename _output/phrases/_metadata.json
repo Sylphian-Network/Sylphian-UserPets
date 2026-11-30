@@ -1163,6 +1163,30 @@
         "version_string": "1.0.0 Alpha",
         "hash": "704fe14a859f55c6e7bb32304fae73c2"
     },
+    "sylphian_userpets_state_hungry.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "3263c2c1523a44cad4d2916c1d9d3e73"
+    },
+    "sylphian_userpets_state_idle.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "e599161956d626eda4cb0a5ffb85271c"
+    },
+    "sylphian_userpets_state_tired.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "4634cc34b3b4a22dabc8fd9342887c22"
+    },
+    "sylphian_userpets_state_unhappy.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "65572a364dd80bd5de15a398b8f5150d"
+    },
     "sylphian_userpets_tutorial_complete_action.txt": {
         "global_cache": false,
         "version_id": 1020070,

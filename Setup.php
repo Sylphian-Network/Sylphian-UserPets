@@ -10,6 +10,7 @@ use XF\AddOn\AbstractSetup;
 use XF\AddOn\StepRunnerInstallTrait;
 use XF\AddOn\StepRunnerUninstallTrait;
 use XF\AddOn\StepRunnerUpgradeTrait;
+use XF\Db\Schema\Alter;
 use XF\Db\Schema\Create;
 use XF\Entity\Option;
 use XF\Repository\OptionRepository;
@@ -39,7 +40,7 @@ class Setup extends AbstractSetup
 			$table->addColumn('created_at', 'int')->setDefault(\XF::$time);
 
 			$table->addPrimaryKey('pet_id');
-			$table->addKey('user_id');
+			$table->addUniqueKey('user_id');
 		});
 	}
 
@@ -273,7 +274,36 @@ class Setup extends AbstractSetup
 		}
 	}
 
-	public function upgrade1020070Step1(): void
+	public function upgrade1020070Step2(): void
+	{
+		// Raw SQL: the entities may not match these tables mid-upgrade.
+		$db = $this->db();
+		$dupes = $db->fetchAllColumn('SELECT user_id FROM xf_user_pets GROUP BY user_id HAVING COUNT(*) > 1');
+		foreach ($dupes AS $userId)
+		{
+			$ids = $db->fetchAllColumn('SELECT pet_id FROM xf_user_pets WHERE user_id = ? ORDER BY experience DESC, pet_id', $userId);
+			$keep = array_shift($ids);
+			foreach (['challenger_pet_id', 'opponent_pet_id', 'winner_pet_id', 'loser_pet_id'] AS $col)
+			{
+				$db->update('xf_user_pets_duels', [$col => $keep], $col . ' IN (' . $db->quote($ids) . ')');
+			}
+			$db->delete('xf_user_pets', 'pet_id IN (' . $db->quote($ids) . ')');
+		}
+
+		$this->schemaManager()->alterTable('xf_user_pets', function (Alter $table)
+		{
+			$table->dropIndexes('user_id');
+			$table->addUniqueKey('user_id');
+		});
+	}
+
+	public function upgrade1020070Step3(): void
+	{
+		// Raw SQL: the UserPets entity may not match this table mid-upgrade.
+		$this->db()->query("UPDATE xf_user_pets SET state = LOWER(REPLACE(state, ' ', ''))");
+  }
+
+  public function upgrade1020070Step1(): void
 	{
 		/** @var Option|null $option */
 		$option = $this->app()->em()->find(Option::class, 'sylphian_userpets_duel_algorithm');
