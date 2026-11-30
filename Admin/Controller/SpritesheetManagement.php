@@ -2,14 +2,12 @@
 
 namespace Sylphian\UserPets\Admin\Controller;
 
-use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Entity\UserPetsSpritesheet;
 use Sylphian\UserPets\Repository\UserPetsSpritesheetRepository;
 use XF\Admin\Controller\AbstractController;
 use XF\Http\Upload;
 use XF\Mvc\ParameterBag;
 use XF\Mvc\Reply\Error;
-use XF\Mvc\Reply\Exception;
 use XF\Mvc\Reply\Redirect;
 use XF\Mvc\Reply\View;
 
@@ -17,16 +15,8 @@ class SpritesheetManagement extends AbstractController
 {
 	protected function preDispatchController($action, ParameterBag $params): void
 	{
-		try
-		{
-			$this->assertAdminPermission('syl_userpetsSpritesheets');
-		}
-		catch (Exception $e)
-		{
-			Logger::error('Error asserting admin permission.', [
-				'exception' => $e->getMessage(),
-			]);
-		}
+		parent::preDispatchController($action, $params);
+		$this->assertAdminPermission('syl_userpetsSpritesheets');
 	}
 
 	protected function repo(): UserPetsSpritesheetRepository
