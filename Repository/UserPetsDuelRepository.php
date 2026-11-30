@@ -80,6 +80,7 @@ class UserPetsDuelRepository extends Repository
 				INNER JOIN {$petsTable} p ON p.pet_id = d.loser_pet_id
 				WHERE d.status = 'completed'
 			) AS t
+			INNER JOIN xf_user AS u ON (u.user_id = t.user_id)
 			GROUP BY t.user_id
 			HAVING SUM(t.wins) > 0
 			ORDER BY wins DESC, t.user_id
