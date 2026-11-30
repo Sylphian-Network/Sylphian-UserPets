@@ -11,6 +11,12 @@
         "version_string": "1.0.0 Alpha",
         "hash": "42c3bf0e4943fb8f840c94eaead81fdc"
     },
+    "admin_permission.sylLib_sylphian_userpets.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "ad403cf1108bc5c70dbbd2d3ff63eb25"
+    },
     "admin_permission.syl_userpetsSpritesheets.txt": {
         "global_cache": false,
         "version_id": 1000010,
