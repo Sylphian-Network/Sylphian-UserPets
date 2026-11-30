@@ -11,8 +11,8 @@
     "extra_urls": [],
     "require": {
         "Sylphian/Library": [
-            1000610,
-            "Sylphian - Library [1.0.6] by QuackieMackie"
+            1020070,
+            "Sylphian - Library [1.2.0] by QuackieMackie"
         ],
         "php": [
             "8.3.0",
