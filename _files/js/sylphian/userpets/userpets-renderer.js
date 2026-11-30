@@ -6,7 +6,11 @@ XF.PetRenderer = XF.Element.newHandler({
             'feed': 1,
             'play': 2,
             'sleep': 3,
+            'hungry': 4,
+            'tired': 5,
+            'unhappy': 6,
         },
+        criticalStates: ['hungry', 'tired', 'unhappy'],
         frameWidth: 192,
         frameHeight: 192,
         fps: 4,
@@ -21,6 +25,8 @@ XF.PetRenderer = XF.Element.newHandler({
     spriteSheetLoaded: false,
     currentState: 'idle',
     currentFrame: 0,
+    hasCriticalRows: false,
+    tick: 0,
     animationInterval: null,
 
     petLevel: 1,
@@ -123,8 +129,8 @@ XF.PetRenderer = XF.Element.newHandler({
         }
 
         const petState = this.target.getAttribute('data-pet-state');
-        if (petState && this.options.states.hasOwnProperty(petState)) {
-            this.currentState = petState;
+        if (petState) {
+            this.currentState = this.resolveState(petState);
         }
 
         this.readPetLevel();
@@ -132,6 +138,33 @@ XF.PetRenderer = XF.Element.newHandler({
         this.startAnimation();
         this.listenForStateChanges();
         this.listenForLevelChanges();
+    },
+
+    /**
+     * Picks the first known key from a stored state such as 'hungry,tired'.
+     *
+     * @param {string} state
+     * @returns {string}
+     */
+    resolveState: function(state) {
+        const keys = String(state).split(',');
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i].trim().toLowerCase();
+            if (this.options.states.hasOwnProperty(key)) {
+                return key;
+            }
+        }
+
+        return 'idle';
+    },
+
+    /**
+     * A critical state without its own sprite row is drawn from the idle row, dimmed and slowed.
+     *
+     * @returns {boolean}
+     */
+    isUnwellFallback: function() {
+        return !this.hasCriticalRows && this.options.criticalStates.indexOf(this.currentState) !== -1;
     },
 
     /**
@@ -184,6 +217,8 @@ XF.PetRenderer = XF.Element.newHandler({
         this.spriteSheet = new Image();
 
         this.spriteSheet.onload = XF.proxy(function() {
+            const lastRow = Math.max.apply(null, Object.values(this.options.states));
+            this.hasCriticalRows = this.spriteSheet.naturalHeight >= (lastRow + 1) * this.options.frameHeight;
             this.spriteSheetLoaded = true;
             console.log('PetRenderer: Sprite sheet loaded');
         }, this);
@@ -212,7 +247,10 @@ XF.PetRenderer = XF.Element.newHandler({
      * Update animation state and render the current frame
      */
     update: function() {
-        this.currentFrame = (this.currentFrame + 1) % this.options.framesPerAnimation;
+        this.tick++;
+        if (!this.isUnwellFallback() || this.tick % 2 === 0) {
+            this.currentFrame = (this.currentFrame + 1) % this.options.framesPerAnimation;
+        }
 
         if (this.scaleAnimationActive && this.currentScale !== this.targetScale) {
             const diff = this.targetScale - this.currentScale;
@@ -242,7 +280,8 @@ XF.PetRenderer = XF.Element.newHandler({
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        const rowIndex = this.options.states[this.currentState] || 0;
+        const unwell = this.isUnwellFallback();
+        const rowIndex = unwell ? 0 : (this.options.states[this.currentState] || 0);
         const sx = this.currentFrame * fw;
         const sy = rowIndex * fh;
 
@@ -266,6 +305,7 @@ XF.PetRenderer = XF.Element.newHandler({
         const dx = (canvas.width - drawW) / 2;
         const dy = canvas.height - drawH;
 
+        ctx.filter = unwell ? 'grayscale(0.7) brightness(0.85)' : 'none';
         ctx.drawImage(
             this.spriteSheet,
             sx, sy,
@@ -273,6 +313,7 @@ XF.PetRenderer = XF.Element.newHandler({
             dx, dy,
             drawW, drawH
         );
+        ctx.filter = 'none';
     },
 
     /**
@@ -281,12 +322,7 @@ XF.PetRenderer = XF.Element.newHandler({
      * @param {string} state New animation state
      */
     changeState: function(state) {
-        if (!this.options.states.hasOwnProperty(state)) {
-            console.warn('PetRenderer: Unknown state: ' + state);
-            return;
-        }
-
-        this.currentState = state;
+        this.currentState = this.resolveState(state);
         this.currentFrame = 0;
     },
 
