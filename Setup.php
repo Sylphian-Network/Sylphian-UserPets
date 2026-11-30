@@ -5,6 +5,7 @@ namespace Sylphian\UserPets;
 use Sylphian\Library\Install\SylInstallHelperTrait;
 use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Duel\AlgorithmRegistry;
+use Sylphian\UserPets\Repository\UserPetsDuelRepository;
 use Sylphian\UserPets\Repository\UserPetsRepository;
 use XF\AddOn\AbstractSetup;
 use XF\AddOn\StepRunnerInstallTrait;
@@ -328,5 +329,32 @@ class Setup extends AbstractSetup
 		/** @var OptionRepository $optionRepo */
 		$optionRepo = $this->app()->repository(OptionRepository::class);
 		$optionRepo->updateOption($option->option_id, $legacyKeys[$shortName] ?? 'default');
+	}
+
+	public function upgrade1020070Step4(): void
+	{
+		$db = $this->db();
+
+		$orphanPetIds = $db->fetchAllColumn('
+			SELECT pet.pet_id
+			FROM xf_user_pets AS pet
+			LEFT JOIN xf_user AS user ON (user.user_id = pet.user_id)
+			WHERE user.user_id IS NULL
+		');
+		if ($orphanPetIds)
+		{
+			/** @var UserPetsDuelRepository $duelRepo */
+			$duelRepo = $this->app()->repository('Sylphian\UserPets:UserPetsDuel');
+			$duelRepo->declineOpenDuels(array_map('intval', $orphanPetIds));
+
+			$db->delete('xf_user_pets', 'pet_id IN (' . $db->quote($orphanPetIds) . ')');
+		}
+
+		$db->query('
+			DELETE tutorial
+			FROM xf_user_pets_tutorials AS tutorial
+			LEFT JOIN xf_user AS user ON (user.user_id = tutorial.user_id)
+			WHERE user.user_id IS NULL
+		');
 	}
 }
