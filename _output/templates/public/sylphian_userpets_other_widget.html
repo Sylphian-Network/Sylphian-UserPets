@@ -15,10 +15,11 @@
             <div class="block-row">
                 <div class="petWidgetContainer">
                     <div class="petCanvasContainer">
-                        <div id="petCanvasBorder">
-							<canvas id="petCanvas" width="192" height="192"
+                        <div class="petCanvasBorder">
+							<canvas class="petCanvas" width="192" height="192"
 									data-xf-init="userpets-renderer"
 									data-pet-state="{{ $pet.state }}"
+									data-level="{{ $pet.level }}"
 									data-sprite-sheet-path="{{ $petRender.url }}"
 									data-frame-width="{{ $petRender.frame_width }}"
 									data-frame-height="{{ $petRender.frame_height }}"
@@ -104,7 +105,7 @@
     margin: 0 auto 4px auto;
     }
 
-    #petCanvasBorder {
+    .petCanvasBorder {
     width: 100%;
     max-width: 200px;
     aspect-ratio: 1 / 1;

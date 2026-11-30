@@ -25,6 +25,8 @@ XF.PetRenderer = XF.Element.newHandler({
     spriteSheetLoaded: false,
     currentState: 'idle',
     currentFrame: 0,
+    baseState: 'idle',
+    actionTimeout: null,
     hasCriticalRows: false,
     tick: 0,
     animationInterval: null,
@@ -132,6 +134,7 @@ XF.PetRenderer = XF.Element.newHandler({
         if (petState) {
             this.currentState = this.resolveState(petState);
         }
+        this.baseState = this.currentState;
 
         this.readPetLevel();
         this.loadSpriteSheet();
@@ -167,21 +170,12 @@ XF.PetRenderer = XF.Element.newHandler({
         return !this.hasCriticalRows && this.options.criticalStates.indexOf(this.currentState) !== -1;
     },
 
-    /**
-     * Read the pet level from the DOM
-     */
     readPetLevel: function() {
-        const petStatsContainer = this.canvas.closest('.block-body');
-        if (petStatsContainer) {
-            const levelText = petStatsContainer.querySelector('.petStats .u-alignCenter div:first-child');
-            if (levelText) {
-                const levelMatch = levelText.textContent.match(/\d+/);
-                if (levelMatch) {
-                    this.petLevel = parseInt(levelMatch[0]);
-                    this.targetScale = this.calculateScale(this.petLevel);
-                    this.currentScale = this.targetScale;
-                }
-            }
+        const level = parseInt(this.canvas.getAttribute('data-level'));
+        if (level) {
+            this.petLevel = level;
+            this.targetScale = this.calculateScale(this.petLevel);
+            this.currentScale = this.targetScale;
         }
     },
 
@@ -327,62 +321,45 @@ XF.PetRenderer = XF.Element.newHandler({
     },
 
     /**
-     * Listen for pet state changes
+     * Plays an accepted action, then returns to the pet's new state. Only this widget's events
+     * are heard, so two widgets on one page stay independent.
      */
     listenForStateChanges: function() {
-        document.addEventListener('petStateChanged', XF.proxy(function(e) {
-            if (e.detail && e.detail.state) {
-                this.changeState(e.detail.state);
-            }
-        }, this));
-
-        const actionButtons = document.querySelectorAll('.pet-action-button');
-        for (let i = 0; i < actionButtons.length; i++) {
-            actionButtons[i].addEventListener('click', XF.proxy(function(e) {
-                const action = e.currentTarget.getAttribute('data-action');
-                if (action) {
-                    this.changeState(action);
-
-                    setTimeout(XF.proxy(function() {
-                        this.changeState('idle');
-                    }, this), 3000);
-                }
-            }, this));
+        const container = this.canvas.closest('.block-container');
+        if (!container) {
+            return;
         }
+
+        container.addEventListener('pet:action', XF.proxy(function(e) {
+            if (!e.detail || !e.detail.action) {
+                return;
+            }
+
+            if (e.detail.state) {
+                this.baseState = this.resolveState(e.detail.state);
+            }
+            this.changeState(e.detail.action);
+
+            clearTimeout(this.actionTimeout);
+            this.actionTimeout = setTimeout(XF.proxy(function() {
+                this.changeState(this.baseState);
+            }, this), 3000);
+        }, this));
     },
 
-    /**
-     * Listen for pet level changes
-     */
     listenForLevelChanges: function() {
-        document.addEventListener('petLevelChanged', XF.proxy(function(e) {
+        const container = this.canvas.closest('.block-container');
+        if (!container) {
+            return;
+        }
+
+        container.addEventListener('pet:level', XF.proxy(function(e) {
             if (e.detail && e.detail.level) {
                 this.petLevel = parseInt(e.detail.level);
                 this.targetScale = this.calculateScale(this.petLevel);
                 this.scaleAnimationActive = true;
             }
         }, this));
-
-        const petStatsContainer = this.canvas.closest('.block-body');
-        if (petStatsContainer) {
-            const levelText = petStatsContainer.querySelector('.petStats .u-alignCenter div:first-child');
-            if (levelText) {
-                const observer = new MutationObserver(XF.proxy(function(mutations) {
-                    for (let mutation of mutations) {
-                        if (mutation.type === 'characterData' || mutation.type === 'childList') {
-                            this.readPetLevel();
-                            this.scaleAnimationActive = true;
-                        }
-                    }
-                }, this));
-
-                observer.observe(levelText, {
-                    childList: true,
-                    characterData: true,
-                    subtree: true
-                });
-            }
-        }
     }
 });
 
