@@ -15,6 +15,7 @@ use XF\Db\Schema\Alter;
 use XF\Db\Schema\Create;
 use XF\Entity\Option;
 use XF\Repository\OptionRepository;
+use XF\Repository\UserAlertRepository;
 
 class Setup extends AbstractSetup
 {
@@ -235,6 +236,25 @@ class Setup extends AbstractSetup
 	public function uninstallStep7(): void
 	{
 		$this->removeUserField('syl_userpets_disable_pet');
+	}
+
+	public function uninstallStep8(): void
+	{
+		$db = $this->db();
+
+		// Deletes the add-on's alerts and corrects each user's unread and unviewed alert counts.
+		/** @var UserAlertRepository $alertRepo */
+		$alertRepo = $this->app()->repository(UserAlertRepository::class);
+		$contentIds = $db->fetchAllColumn(
+			'SELECT DISTINCT content_id FROM xf_user_alert WHERE content_type = ?',
+			'syl_userpet'
+		);
+		foreach ($contentIds AS $contentId)
+		{
+			$alertRepo->fastDeleteAlertsForContent('syl_userpet', $contentId);
+		}
+
+		$db->delete('xf_job', 'execute_class LIKE ?', $db->escapeLike('Sylphian\UserPets:', '?%'));
 	}
 
 	public function upgrade1010030Step1(): void
