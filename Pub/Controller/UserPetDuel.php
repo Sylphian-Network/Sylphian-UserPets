@@ -4,12 +4,14 @@ namespace Sylphian\UserPets\Pub\Controller;
 
 use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Entity\UserPets;
+use Sylphian\UserPets\Entity\UserPetsDuel;
 use Sylphian\UserPets\Service\DuelChallengeResult;
 use XF\Mvc\ParameterBag;
 use XF\Mvc\Reply\Error;
 use XF\Mvc\Reply\Exception;
 use XF\Mvc\Reply\Redirect;
 use XF\Mvc\Reply\View;
+use XF\Phrase;
 use XF\Pub\Controller\AbstractController;
 
 class UserPetDuel extends AbstractController
@@ -164,6 +166,11 @@ class UserPetDuel extends AbstractController
 			return $this->error(\XF::phrase('sylphian_userpets_invalid_duel'));
 		}
 
+		if (!$this->isPost())
+		{
+			return $this->respondView($duelId, true);
+		}
+
 		$visitor = \XF::visitor();
 
 		/** @var \Sylphian\UserPets\Service\UserPetDuel $duelService */
@@ -173,15 +180,14 @@ class UserPetDuel extends AbstractController
 		if (!$result->isSuccess())
 		{
 			return $this->error(\XF::phrase('sylphian_userpets_duel_accept_failed', [
-				'error' => $result->getData()['error'] ?? 'Unknown error',
+				'error' => $result->getData()['error'] ?? \XF::phrase('sylphian_userpets_duel_error_unknown'),
 			]));
 		}
 
-		$reply = $this->redirect($this->buildLink('index'));
-		$reply->setJsonParam('success', true);
-		$reply->setJsonParam('message', \XF::phrase('sylphian_userpets_duel_accepted_successfully'));
-
-		return $reply;
+		return $this->redirect(
+			$this->buildLink('account/alerts'),
+			\XF::phrase('sylphian_userpets_duel_accepted_successfully')
+		);
 	}
 
 	/**
@@ -198,6 +204,11 @@ class UserPetDuel extends AbstractController
 			return $this->error(\XF::phrase('sylphian_userpets_invalid_duel'));
 		}
 
+		if (!$this->isPost())
+		{
+			return $this->respondView($duelId, false);
+		}
+
 		$visitor = \XF::visitor();
 
 		/** @var \Sylphian\UserPets\Service\UserPetDuel $duelService */
@@ -207,32 +218,53 @@ class UserPetDuel extends AbstractController
 		if (!$result->isSuccess())
 		{
 			return $this->error(\XF::phrase('sylphian_userpets_duel_reject_failed', [
-				'error' => $result->getData()['error'] ?? 'Unknown error',
+				'error' => $result->getData()['error'] ?? \XF::phrase('sylphian_userpets_duel_error_unknown'),
 			]));
 		}
 
-		$reply = $this->redirect($this->buildLink('index'));
-		$reply->setJsonParam('success', true);
-		$reply->setJsonParam('message', \XF::phrase('sylphian_userpets_duel_rejected_successfully'));
-
-		return $reply;
+		return $this->redirect(
+			$this->buildLink('account/alerts'),
+			\XF::phrase('sylphian_userpets_duel_rejected_successfully')
+		);
 	}
 
-	private function formatRemainingTime(int $seconds): string
+	/**
+	 * Accept and decline change state, so a plain link only shows this confirmation and the form posts with a CSRF token.
+	 */
+	private function respondView(int $duelId, bool $accept): View|Error
 	{
-		$hours = floor($seconds / 3600);
-		$minutes = floor(($seconds % 3600) / 60);
-
-		$parts = [];
-		if ($hours > 0)
+		/** @var UserPetsDuel|null $duel */
+		$duel = $this->em()->find('Sylphian\UserPets:UserPetsDuel', $duelId);
+		if (!$duel)
 		{
-			$parts[] = "{$hours} " . \XF::phrase('hours');
-		}
-		if ($minutes > 0)
-		{
-			$parts[] = "{$minutes} " . \XF::phrase('minutes');
+			return $this->error(\XF::phrase('sylphian_userpets_duel_error_not_found'));
 		}
 
-		return implode(', ', $parts);
+		return $this->view('Sylphian\UserPets:DuelRespond', 'sylphian_userpets_duel_respond', [
+			'duel' => $duel,
+			'accept' => $accept,
+		]);
+	}
+
+	/**
+	 * Rounds up to whole minutes, so a wait of under a minute never renders as an empty string.
+	 */
+	private function formatRemainingTime(int $seconds): Phrase
+	{
+		$totalMinutes = max(1, (int) ceil($seconds / 60));
+		$hours = intdiv($totalMinutes, 60);
+		$minutes = $totalMinutes % 60;
+
+		if ($hours && $minutes)
+		{
+			return \XF::phrase('x_hours_y_minutes', ['hours' => $hours, 'minutes' => $minutes]);
+		}
+
+		if ($hours)
+		{
+			return \XF::phrase('x_hours', ['count' => $hours]);
+		}
+
+		return \XF::phrase('x_minutes', ['count' => $minutes]);
 	}
 }

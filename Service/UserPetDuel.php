@@ -78,6 +78,9 @@ class UserPetDuel
 
 			$duel = $duelRepo->createDuelChallenge($challengerPetId, $opponentPetId);
 
+			$challengerPet->last_duel_time = \XF::$time;
+			$challengerPet->save();
+
 			$duelRepo->sendDuelChallengeAlert($duel);
 
 			return new DuelChallengeResult(DuelChallengeResult::SUCCESS, $duel);
@@ -114,7 +117,7 @@ class UserPetDuel
 			if (!$duel)
 			{
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
-					'error' => 'Duel not found',
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_found'),
 				]);
 			}
 
@@ -126,39 +129,52 @@ class UserPetDuel
 			if (!$pet || $duel->opponent_pet_id != $pet->pet_id)
 			{
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
-					'error' => 'Cannot accept others duels',
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_yours'),
 				]);
 			}
 
 			if ($duel->status != 'pending')
 			{
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
-					'error' => 'Duel no longer pending',
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_pending'),
 				]);
 			}
 
 			/** @var UserPetsDuelRepository $duelRepo */
 			$duelRepo = $app->repository('Sylphian\UserPets:UserPetsDuel');
-			$duel = $duelRepo->updateDuelStatus($duelId, 'accepted');
 
 			$challengerPet = $duel->ChallengerPet;
 			$opponentPet   = $duel->OpponentPet;
 
+			// Declining closes the duel, so it no longer blocks either pet from new challenges.
 			if (UserPetOptOut::isDisabledByUserId($challengerPet->user_id) || UserPetOptOut::isDisabledByUserId($opponentPet->user_id))
 			{
+				$duelRepo->transitionStatus($duelId, 'pending', 'declined');
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_USER_DISABLED);
 			}
 
-			$challengerPet->last_duel_time = \XF::$time;
+			if (!$duelRepo->transitionStatus($duelId, 'pending', 'accepted'))
+			{
+				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_pending'),
+				]);
+			}
+			$duel->setAsSaved('status', 'accepted');
 
+			$challengerPet->last_duel_time = \XF::$time;
 			$challengerPet->save();
 
+			$opponentPet->last_duel_time = \XF::$time;
+			$opponentPet->save();
+
 			$jobManager = $app->jobManager();
-			$jobManager->enqueue(
+			$jobManager->enqueueUnique(
+				'userpetsDuel' . $duel->duel_id,
 				'Sylphian\UserPets:DuelResolve',
 				[
 					'duel_id' => $duel->duel_id,
-				]
+				],
+				false
 			);
 
 			return new DuelChallengeResult(DuelChallengeResult::SUCCESS, $duel);
@@ -195,7 +211,7 @@ class UserPetDuel
 			if (!$duel)
 			{
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
-					'error' => 'Duel not found',
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_found'),
 				]);
 			}
 
@@ -207,20 +223,26 @@ class UserPetDuel
 			if (!$pet || $duel->opponent_pet_id != $pet->pet_id)
 			{
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
-					'error' => 'Cannot reject others duels',
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_yours'),
 				]);
 			}
 
 			if ($duel->status != 'pending')
 			{
 				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
-					'error' => 'Duel no longer pending',
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_pending'),
 				]);
 			}
 
 			/** @var UserPetsDuelRepository $duelRepo */
 			$duelRepo = $app->repository('Sylphian\UserPets:UserPetsDuel');
-			$duel = $duelRepo->updateDuelStatus($duelId, 'declined');
+			if (!$duelRepo->transitionStatus($duelId, 'pending', 'declined'))
+			{
+				return new DuelChallengeResult(DuelChallengeResult::ERROR_UNKNOWN, null, [
+					'error' => \XF::phrase('sylphian_userpets_duel_error_not_pending'),
+				]);
+			}
+			$duel->setAsSaved('status', 'declined');
 
 			$challengerPet = $duel->ChallengerPet;
 			$opponentPet = $duel->OpponentPet;

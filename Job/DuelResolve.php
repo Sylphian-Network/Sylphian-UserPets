@@ -4,10 +4,12 @@ namespace Sylphian\UserPets\Job;
 
 use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Duel\AlgorithmRegistry;
+use Sylphian\UserPets\Duel\Algorithms\DefaultAlgorithm;
 use Sylphian\UserPets\Entity\UserPetsDuel;
 use Sylphian\UserPets\Helper\UserPetOptOut;
 use Sylphian\UserPets\Repository\UserPetsDuelRepository;
 use Sylphian\UserPets\Repository\UserPetsRepository;
+use Sylphian\UserPets\Service\PetManager;
 use XF\Entity\User;
 use XF\Job\AbstractJob;
 use XF\Job\JobResult;
@@ -64,6 +66,11 @@ class DuelResolve extends AbstractJob
 				return $this->complete();
 			}
 
+			foreach ([$challengerPet, $opponentPet] AS $pet)
+			{
+				(new PetManager($pet))->updateStats();
+			}
+
 			$algorithm = AlgorithmRegistry::resolve();
 			Logger::debug('Duel registered.', [
 				'algorithm_key' => $algorithm->getKey(),
@@ -76,33 +83,71 @@ class DuelResolve extends AbstractJob
 				$opponentPet->toArray()
 			);
 
-			$winnerPet = ($result['pet_id'] === $challengerPet->pet_id) ? $challengerPet : $opponentPet;
+			$winnerPetId = (int) ($result['pet_id'] ?? 0);
+			if ($winnerPetId !== $challengerPet->pet_id && $winnerPetId !== $opponentPet->pet_id)
+			{
+				// A third-party algorithm that returns neither pet must not leave the duel unresolved.
+				Logger::error('Duel algorithm returned neither pet, falling back to the default algorithm', [
+					'duel_id' => $duelId,
+					'algorithm_class' => get_class($algorithm),
+					'returned_pet_id' => $result['pet_id'] ?? null,
+				]);
+
+				$result = (new DefaultAlgorithm())->calculateWinner(
+					$challengerPet->toArray(),
+					$opponentPet->toArray()
+				);
+				$winnerPetId = (int) $result['pet_id'];
+			}
+
+			$winnerPet = ($winnerPetId === $challengerPet->pet_id) ? $challengerPet : $opponentPet;
 			$loserPet = ($winnerPet->pet_id === $challengerPet->pet_id) ? $opponentPet : $challengerPet;
 
 			$winExp = \XF::options()->sylphian_userpets_duel_win_exp;
 			$loseStats = \XF::options()->sylphian_userpets_duel_lose_stats;
 
-			if ($winExp > 0)
-			{
-				/** @var UserPetsRepository $petsRepo */
-				$petsRepo = $this->app->repository('Sylphian\UserPets:UserPets');
-				$petsRepo->awardPetExperience($winnerPet->user_id, $winExp, false);
-			}
-
-			if ($loseStats > 0)
-			{
-				$loserPet->hunger = max(0, $loserPet->hunger - $loseStats);
-				$loserPet->happiness = max(0, $loserPet->happiness - $loseStats);
-				$loserPet->sleepiness = max(0, $loserPet->sleepiness - $loseStats);
-				$loserPet->save();
-			}
-
 			/** @var UserPetsDuelRepository $duelRepo */
 			$duelRepo = $this->app->repository('Sylphian\UserPets:UserPetsDuel');
-			$duelRepo->updateDuelStatus($duelId, 'completed', [
-				'winner_pet_id' => $winnerPet->pet_id,
-				'loser_pet_id' => $loserPet->pet_id,
-			]);
+			$db = $this->app->db();
+
+			// Closing the duel first, in the same transaction as the result, means a retry or a second
+			// runner finds it already completed and cannot apply the result again.
+			$db->beginTransaction();
+			try
+			{
+				$closed = $duelRepo->transitionStatus($duelId, 'accepted', 'completed', [
+					'winner_pet_id' => $winnerPet->pet_id,
+					'loser_pet_id' => $loserPet->pet_id,
+					'completed_at' => \XF::$time,
+				]);
+				if (!$closed)
+				{
+					$db->rollback();
+					return $this->complete();
+				}
+
+				if ($winExp > 0)
+				{
+					/** @var UserPetsRepository $petsRepo */
+					$petsRepo = $this->app->repository('Sylphian\UserPets:UserPets');
+					$petsRepo->awardPetExperience($winnerPet->user_id, $winExp, false);
+				}
+
+				if ($loseStats > 0)
+				{
+					$loserPet->hunger = max(0, $loserPet->hunger - $loseStats);
+					$loserPet->happiness = max(0, $loserPet->happiness - $loseStats);
+					$loserPet->sleepiness = max(0, $loserPet->sleepiness - $loseStats);
+					$loserPet->save(true, false);
+				}
+
+				$db->commit();
+			}
+			catch (\Throwable $e)
+			{
+				$db->rollback();
+				throw $e;
+			}
 
 			/** @var UserAlertRepository $alertRepo */
 			$alertRepo = $this->app->repository('XF:UserAlert');
@@ -112,8 +157,8 @@ class DuelResolve extends AbstractJob
 			/** @var User $loserUser */
 			$loserUser = $this->app->em()->find('XF:User', $loserPet->user_id);
 
-			$winnerUsername = $winnerUser ? $winnerUser->username : 'Unknown';
-			$loserUsername = $loserUser ? $loserUser->username : 'Unknown';
+			$winnerUsername = $winnerUser ? $winnerUser->username : '';
+			$loserUsername = $loserUser ? $loserUser->username : '';
 
 			$canAlertWinner = !UserPetOptOut::isDisabledByUserId($winnerPet->user_id);
 			$canAlertLoser  = !UserPetOptOut::isDisabledByUserId($loserPet->user_id);
@@ -158,12 +203,13 @@ class DuelResolve extends AbstractJob
 
 			return $this->complete();
 		}
-		catch (\Exception $e)
+		catch (\Throwable $e)
 		{
 			if ($this->data['attempts'] >= 5)
 			{
 				Logger::error('Failed to resolve duel after multiple attempts', [
 					'duel_id' => $duelId,
+					'error_class' => get_class($e),
 					'error' => $e->getMessage(),
 				]);
 				return $this->complete();

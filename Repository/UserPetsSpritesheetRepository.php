@@ -22,14 +22,14 @@ class UserPetsSpritesheetRepository extends Repository
 	/**
 	 * Returns health info for the directories this repo uses.
 	 *
-	 * @return array{dirs: array<int, array{key:string,label:string,path:string,exists:bool,readable:bool,writable:bool}>, hasIssues: bool}
+	 * @return array{dirs: array<int, array{key:string,label:\XF\Phrase,path:string,exists:bool,readable:bool,writable:bool}>, hasIssues: bool}
 	 */
 	public function getPathHealth(): array
 	{
 		$targets = [
 			[
 				'key'   => 'primary',
-				'label' => 'Primary spritesheet storage (external data)',
+				'label' => \XF::phrase('sylphian_userpets_path_primary'),
 				'path'  => $this->getBasePath(),
 			],
 		];
@@ -38,7 +38,7 @@ class UserPetsSpritesheetRepository extends Repository
 		{
 			$targets[] = [
 				'key'   => 'mirror',
-				'label' => 'Dev mirror (add-on _files data)',
+				'label' => \XF::phrase('sylphian_userpets_path_mirror'),
 				'path'  => $this->getDevMirrorPath(),
 			];
 		}
@@ -190,7 +190,7 @@ class UserPetsSpritesheetRepository extends Repository
 		$basePath = $this->getBasePath();
 		$baseUrl  = $this->getBaseUrl();
 		$full     = $basePath . DIRECTORY_SEPARATOR . $filename;
-		$exists   = is_file($full);
+		$exists   = $this->isPlainFilename($filename) && is_file($full);
 
 		$entity = $this->findByFilename($filename);
 		if (!$entity)
@@ -230,7 +230,7 @@ class UserPetsSpritesheetRepository extends Repository
 	 * @param string $origFilename Previous filename (from form).
 	 * @param array<string,mixed> $input Form input fields.
 	 * @param Upload|null $upload Uploaded file instance or null.
-	 * @return array{entity?:UserPetsSpritesheet,error?:string}
+	 * @return array{entity?:UserPetsSpritesheet,error?:\XF\Phrase}
 	 */
 	public function saveSpritesheet(int $id, string $origFilename, array $input, ?Upload $upload): array
 	{
@@ -251,25 +251,19 @@ class UserPetsSpritesheetRepository extends Repository
 		$basePath = $this->getBasePath();
 		File::createDirectory($basePath, false);
 
-		$newFilename = $sanitize($input['filename'] ?? $origFilename);
-		if ($newFilename === '')
+		if ($origFilename !== '' && !$this->isPlainFilename($origFilename))
 		{
-			return ['error' => 'Please provide a valid filename with an allowed image extension.'];
+			return ['error' => \XF::phrase('sylphian_userpets_error_invalid_file_path')];
+		}
+
+		$newFilename = $sanitize($input['filename'] ?? $origFilename);
+		if (!$this->isPlainFilename($newFilename))
+		{
+			return ['error' => \XF::phrase('sylphian_userpets_error_invalid_filename')];
 		}
 
 		$origFull = $basePath . DIRECTORY_SEPARATOR . $origFilename;
 		$newFull  = $basePath . DIRECTORY_SEPARATOR . $newFilename;
-
-		if ($origFilename !== '')
-		{
-			$realBase = realpath($basePath) ?: $basePath;
-			$realOrig = file_exists($origFull) ? realpath($origFull) : $origFull;
-			$isUnder = $realOrig && str_starts_with($realOrig, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
-			if (!$isUnder)
-			{
-				return ['error' => 'Invalid file path.'];
-			}
-		}
 
 		$entity = $this->findById($id);
 		if (!$entity && $origFilename !== '')
@@ -285,7 +279,7 @@ class UserPetsSpritesheetRepository extends Repository
 		$hasUpload = ($upload instanceof Upload) && $upload->isValid();
 		if ($upload && !$upload->isValid())
 		{
-			return ['error' => 'Uploaded file is not valid.'];
+			return ['error' => \XF::phrase('sylphian_userpets_error_upload_invalid')];
 		}
 		if ($hasUpload)
 		{
@@ -293,7 +287,7 @@ class UserPetsSpritesheetRepository extends Repository
 			$ext = strtolower(pathinfo($clientName, PATHINFO_EXTENSION));
 			if (!in_array($ext, $allowedExts, true))
 			{
-				return ['error' => 'Uploaded file type is not allowed.'];
+				return ['error' => \XF::phrase('sylphian_userpets_error_upload_type_not_allowed')];
 			}
 		}
 
@@ -302,25 +296,25 @@ class UserPetsSpritesheetRepository extends Repository
 
 		if ($renaming && !$upload && !$origExists)
 		{
-			return ['error' => 'Cannot rename: original file not found on disk.'];
+			return ['error' => \XF::phrase('sylphian_userpets_error_rename_original_missing')];
 		}
 
 		$hasUpload = ($upload instanceof Upload) && $upload->isValid();
 		if ($upload && !$upload->isValid())
 		{
-			return ['error' => 'Uploaded file is not valid.'];
+			return ['error' => \XF::phrase('sylphian_userpets_error_upload_invalid')];
 		}
 
 		if ($renaming && !$hasUpload && file_exists($newFull))
 		{
-			return ['error' => 'A file with the new filename already exists.'];
+			return ['error' => \XF::phrase('sylphian_userpets_error_filename_exists')];
 		}
 
 		if ($renaming && !$hasUpload)
 		{
 			if (!@rename($origFull, $newFull))
 			{
-				return ['error' => 'Failed to rename the file on disk.'];
+				return ['error' => \XF::phrase('sylphian_userpets_error_rename_failed')];
 			}
 
 			$this->mirrorRename($origFilename, $newFilename);
@@ -356,13 +350,13 @@ class UserPetsSpritesheetRepository extends Repository
 				{
 					// Cleanup temp file if rename failed
 					@unlink($tmpTarget);
-					return ['error' => 'Failed to write uploaded image atomically.'];
+					return ['error' => \XF::phrase('sylphian_userpets_error_write_failed')];
 				}
 			}
 			catch (\Throwable $e)
 			{
 				@unlink($tmpTarget);
-				return ['error' => 'Failed to save uploaded image: ' . $e->getMessage()];
+				return ['error' => \XF::phrase('sylphian_userpets_error_save_image_failed', ['error' => $e->getMessage()])];
 			}
 
 			if ($renaming && $origExists && $origFull !== $newFull)
@@ -383,7 +377,7 @@ class UserPetsSpritesheetRepository extends Repository
 		$existing = $this->findByFilename($newFilename);
 		if ($existing && (!$entity->exists() || $existing->spritesheet_id !== $entity->spritesheet_id))
 		{
-			return ['error' => 'A spritesheet with that filename already exists.'];
+			return ['error' => \XF::phrase('sylphian_userpets_error_spritesheet_exists')];
 		}
 
 		$entity->filename = $newFilename;
@@ -408,7 +402,7 @@ class UserPetsSpritesheetRepository extends Repository
 		}
 		catch (PrintableException|\Exception $e)
 		{
-			return ['error' => 'Could not save spritesheet: ' . $e->getMessage()];
+			return ['error' => \XF::phrase('sylphian_userpets_error_save_failed', ['error' => $e->getMessage()])];
 		}
 
 		return ['entity' => $entity];
@@ -425,20 +419,20 @@ class UserPetsSpritesheetRepository extends Repository
 		$filename = trim($filename);
 		if ($filename === '')
 		{
-			return 'No file specified.';
+			return \XF::phrase('sylphian_userpets_error_no_file_specified')->render();
 		}
 
-		$basePath = $this->getBasePath();
-		$fullPath = $basePath . DIRECTORY_SEPARATOR . $filename;
+		if (!$this->isPlainFilename($filename))
+		{
+			return \XF::phrase('sylphian_userpets_error_invalid_file_path')->render();
+		}
 
-		$realBase = realpath($basePath) ?: $basePath;
-		$realFile = realpath($fullPath);
-		$isUnderBase = $realFile && str_starts_with($realFile, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
+		$fullPath = $this->getBasePath() . DIRECTORY_SEPARATOR . $filename;
 
 		$entity = $this->findByFilename($filename);
 
 		$errors = [];
-		if ($isUnderBase && is_file($fullPath))
+		if (is_file($fullPath))
 		{
 			try
 			{
@@ -446,7 +440,7 @@ class UserPetsSpritesheetRepository extends Repository
 			}
 			catch (\Throwable $e)
 			{
-				$errors[] = 'Could not delete file from disk: ' . $e->getMessage();
+				$errors[] = \XF::phrase('sylphian_userpets_error_delete_file_failed', ['error' => $e->getMessage()])->render();
 			}
 		}
 
@@ -458,7 +452,7 @@ class UserPetsSpritesheetRepository extends Repository
 			}
 			catch (\Throwable $e)
 			{
-				$errors[] = 'Could not delete database record: ' . $e->getMessage();
+				$errors[] = \XF::phrase('sylphian_userpets_error_delete_record_failed', ['error' => $e->getMessage()])->render();
 			}
 		}
 
@@ -489,29 +483,88 @@ class UserPetsSpritesheetRepository extends Repository
 		return $sylRepo->updateChoicesIfChanged('syl_userpets_spritesheet', $choices);
 	}
 
-	protected function buildSpritesheetChoices(): array
+	/**
+	 * @return array<string, string> choice key => label, as stored on the user field
+	 */
+	public function buildSpritesheetChoices(): array
 	{
+		$map = $this->getChoiceMap();
+
+		$stemCounts = [];
+		foreach ($map AS $row)
+		{
+			$stem = $this->makeChoiceKeyBase($row->filename);
+			$stemCounts[$stem] = ($stemCounts[$stem] ?? 0) + 1;
+		}
+
 		$choices = [];
-		$used = [];
-
-		$rows = $this->finder('Sylphian\\UserPets:UserPetsSpritesheet')
-			->order(['title', 'filename'])
-			->fetch();
-
-		foreach ($rows AS $row)
+		foreach ($map AS $key => $row)
 		{
 			$label = $row->title ?: pathinfo($row->filename, PATHINFO_FILENAME);
-			$key = $this->makeSafeChoiceKey($row->filename, $used);
+			if ($stemCounts[$this->makeChoiceKeyBase($row->filename)] > 1)
+			{
+				$label .= ' (' . strtolower(pathinfo($row->filename, PATHINFO_EXTENSION)) . ')';
+			}
 			$choices[$key] = $label;
 		}
 
 		return $choices;
 	}
 
-	protected function makeSafeChoiceKey(string $filename, array &$used): string
+	/**
+	 * Choice keys are derived from the filename and lose its case and extension, so the
+	 * real file can only be found through this map.
+	 *
+	 * @return array<string, UserPetsSpritesheet> choice key => row
+	 */
+	public function getChoiceMap(): array
+	{
+		$rows = $this->finder('Sylphian\\UserPets:UserPetsSpritesheet')
+			->order(['title', 'filename'])
+			->fetch();
+
+		$map = [];
+		$used = [];
+		foreach ($rows AS $row)
+		{
+			$map[$this->makeSafeChoiceKey($row->filename, $used)] = $row;
+		}
+
+		return $map;
+	}
+
+	/**
+	 * Accepts a choice key or a legacy filename value such as `sylphian_spritesheet.png`.
+	 *
+	 * @param array<string, UserPetsSpritesheet>|null $choiceMap from getChoiceMap(), to save a query
+	 */
+	public function resolveChoiceKey(string $value, ?array $choiceMap = null): ?string
+	{
+		$value = trim($value);
+		if ($value === '')
+		{
+			return null;
+		}
+
+		$map = $choiceMap ?? $this->getChoiceMap();
+		if (isset($map[$value]))
+		{
+			return $value;
+		}
+
+		$key = $this->makeChoiceKeyBase($value);
+		return isset($map[$key]) ? $key : null;
+	}
+
+	protected function makeChoiceKeyBase(string $filename): string
 	{
 		$base = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '_', pathinfo($filename, PATHINFO_FILENAME)));
-		$base = trim($base, '_') ?: 'sprite';
+		return trim($base, '_') ?: 'sprite';
+	}
+
+	protected function makeSafeChoiceKey(string $filename, array &$used): string
+	{
+		$base = $this->makeChoiceKeyBase($filename);
 
 		$key = $base;
 		$i = 1;

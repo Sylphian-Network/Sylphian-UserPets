@@ -6,6 +6,7 @@ use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Entity\UserPets;
 use Sylphian\UserPets\Helper\UserPetOptOut;
 use Sylphian\UserPets\Service\PetLeveling;
+use XF\Db\DuplicateKeyException;
 use XF\Entity\User;
 use XF\Mvc\Entity\Repository;
 use XF\PrintableException;
@@ -54,6 +55,11 @@ class UserPetsRepository extends Repository
 		try
 		{
 			$pet->save();
+		}
+		catch (DuplicateKeyException $e)
+		{
+			// Another request created this user's pet first, so use that one.
+			return $this->getUserPet($userId) ?? $pet;
 		}
 		catch (\Exception $e)
 		{
@@ -129,6 +135,57 @@ class UserPetsRepository extends Repository
 		}
 
 		return $options;
+	}
+
+	/**
+	 * Keeps the pet with the most experience and folds the others into it: their duels move to the kept
+	 * pet and they are deleted. Open duels between the pets are declined first, as they would become a
+	 * duel against itself.
+	 *
+	 * @param list<int> $petIds
+	 * @return int|null the kept pet ID, or null if none of the pets exist
+	 */
+	public function mergePets(array $petIds): ?int
+	{
+		if (!$petIds)
+		{
+			return null;
+		}
+
+		$db = $this->db();
+		$ids = array_map('intval', $db->fetchAllColumn(
+			'SELECT pet_id FROM xf_user_pets WHERE pet_id IN (' . $db->quote($petIds) . ') ORDER BY experience DESC, pet_id'
+		));
+		$keep = array_shift($ids);
+		if (!$ids)
+		{
+			return $keep;
+		}
+
+		$quotedAll = $db->quote(array_merge([$keep], $ids));
+		$selfDuels = $db->fetchPairs("
+			SELECT duel_id, status
+			FROM xf_user_pets_duels
+			WHERE status IN ('pending', 'accepted')
+				AND challenger_pet_id IN ({$quotedAll})
+				AND opponent_pet_id IN ({$quotedAll})
+		");
+
+		/** @var UserPetsDuelRepository $duelRepo */
+		$duelRepo = $this->repository('Sylphian\UserPets:UserPetsDuel');
+		foreach ($selfDuels AS $duelId => $status)
+		{
+			$duelRepo->transitionStatus((int) $duelId, $status, 'declined');
+		}
+
+		$quotedDropped = $db->quote($ids);
+		foreach (['challenger_pet_id', 'opponent_pet_id', 'winner_pet_id', 'loser_pet_id'] AS $col)
+		{
+			$db->update('xf_user_pets_duels', [$col => $keep], "{$col} IN ({$quotedDropped})");
+		}
+		$db->delete('xf_user_pets', "pet_id IN ({$quotedDropped})");
+
+		return $keep;
 	}
 
 	/**

@@ -24,7 +24,7 @@ trait MirrorOperationsTrait
 	 */
 	protected function mirrorCopyFromPrimary(string $filename): void
 	{
-		if (!$this->isMirroringEnabled())
+		if (!$this->isMirroringEnabled() || !$this->isPlainFilename($filename))
 		{
 			return;
 		}
@@ -75,7 +75,7 @@ trait MirrorOperationsTrait
 	 */
 	protected function mirrorRename(string $old, string $new): void
 	{
-		if (!$this->isMirroringEnabled())
+		if (!$this->isMirroringEnabled() || !$this->isPlainFilename($old) || !$this->isPlainFilename($new))
 		{
 			return;
 		}
@@ -110,7 +110,7 @@ trait MirrorOperationsTrait
 	 */
 	protected function mirrorDelete(string $filename): void
 	{
-		if (!$this->isMirroringEnabled())
+		if (!$this->isMirroringEnabled() || !$this->isPlainFilename($filename))
 		{
 			return;
 		}

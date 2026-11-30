@@ -6,7 +6,7 @@
     "validation_class": "",
     "validation_method": "",
     "advanced": false,
-    "default_value": "Sylphian\\UserPets\\Service\\DuelAlgorithms\\DefaultDuel",
+    "default_value": "default",
     "relations": {
         "sylphian_userpets": 5003
     }

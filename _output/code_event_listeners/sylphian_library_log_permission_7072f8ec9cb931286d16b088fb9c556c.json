@@ -1,0 +1,9 @@
+{
+    "event_id": "sylphian_library_log_permission",
+    "execute_order": 10,
+    "callback_class": "Sylphian\\UserPets\\Listener\\LogPermission",
+    "callback_method": "sylphianLibraryLogPermission",
+    "active": true,
+    "hint": "Sylphian/UserPets",
+    "description": "UserPets logs need sylLib_sylphian_userpets"
+}

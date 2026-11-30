@@ -2,14 +2,12 @@
 
 namespace Sylphian\UserPets\Admin\Controller;
 
-use Sylphian\Library\Logger\Logger;
 use Sylphian\UserPets\Entity\UserPetsSpritesheet;
 use Sylphian\UserPets\Repository\UserPetsSpritesheetRepository;
 use XF\Admin\Controller\AbstractController;
 use XF\Http\Upload;
 use XF\Mvc\ParameterBag;
 use XF\Mvc\Reply\Error;
-use XF\Mvc\Reply\Exception;
 use XF\Mvc\Reply\Redirect;
 use XF\Mvc\Reply\View;
 
@@ -17,16 +15,8 @@ class SpritesheetManagement extends AbstractController
 {
 	protected function preDispatchController($action, ParameterBag $params): void
 	{
-		try
-		{
-			$this->assertAdminPermission('syl_userpetsSpritesheets');
-		}
-		catch (Exception $e)
-		{
-			Logger::error('Error asserting admin permission.', [
-				'exception' => $e->getMessage(),
-			]);
-		}
+		parent::preDispatchController($action, $params);
+		$this->assertAdminPermission('syl_userpetsSpritesheets');
 	}
 
 	protected function repo(): UserPetsSpritesheetRepository
@@ -83,10 +73,15 @@ class SpritesheetManagement extends AbstractController
 		$filename = $this->filter('file', 'str');
 		if ($filename === '')
 		{
-			return $this->error('No file specified.');
+			return $this->error(\XF::phrase('sylphian_userpets_error_no_file_specified'));
 		}
 
 		$repo = $this->repo();
+		if (!$repo->isPlainFilename($filename))
+		{
+			return $this->notFound();
+		}
+
 		$data = $repo->prepareEditData($filename);
 
 		return $this->view(
@@ -133,9 +128,14 @@ class SpritesheetManagement extends AbstractController
 	public function actionDelete(): View|Redirect|Error
 	{
 		$filename = $this->filter('file', 'str');
+		$repo = $this->repo();
+		if (!$repo->isPlainFilename($filename))
+		{
+			return $this->notFound();
+		}
+
 		if (!$this->isPost())
 		{
-			$repo = $this->repo();
 			return $this->view(
 				'Sylphian\\UserPets:SpritesheetManagement\\Delete',
 				'sylphian_userpets_spritesheets_delete',
@@ -143,12 +143,12 @@ class SpritesheetManagement extends AbstractController
 					'filename' => $filename,
 					'exists'   => is_file($repo->getBasePath() . DIRECTORY_SEPARATOR . $filename),
 					'url'      => $repo->getBaseUrl() . '/' . rawurlencode($filename),
-					'entity'   => $this->repo()->findByFilename($filename),
+					'entity'   => $repo->findByFilename($filename),
 				]
 			);
 		}
 
-		$result = $this->repo()->deleteByFilename($filename);
+		$result = $repo->deleteByFilename($filename);
 		if ($result !== true)
 		{
 			return $this->error((string) $result);

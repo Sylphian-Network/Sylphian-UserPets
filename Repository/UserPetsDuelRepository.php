@@ -80,6 +80,7 @@ class UserPetsDuelRepository extends Repository
 				INNER JOIN {$petsTable} p ON p.pet_id = d.loser_pet_id
 				WHERE d.status = 'completed'
 			) AS t
+			INNER JOIN xf_user AS u ON (u.user_id = t.user_id)
 			GROUP BY t.user_id
 			HAVING SUM(t.wins) > 0
 			ORDER BY wins DESC, t.user_id
@@ -96,10 +97,10 @@ class UserPetsDuelRepository extends Repository
 	{
 		/** @var UserPetsDuel|null */
 		return $this->finder('Sylphian\UserPets:UserPetsDuel')
-			->whereOr([
-				['challenger_pet_id', '=', $petAId, 'opponent_pet_id', '=', $petBId],
-				['challenger_pet_id', '=', $petBId, 'opponent_pet_id', '=', $petAId],
-			])
+			->whereOr(
+				[['challenger_pet_id', $petAId], ['opponent_pet_id', $petBId]],
+				[['challenger_pet_id', $petBId], ['opponent_pet_id', $petAId]]
+			)
 			->where('status', 'pending')
 			->fetchOne();
 	}
@@ -126,44 +127,47 @@ class UserPetsDuelRepository extends Repository
 	}
 
 	/**
-	 * Update a duel's status
+	 * Moves a duel from one status to another only if it is still in the expected status.
 	 *
-	 * @param int $duelId The duel ID
-	 * @param string $status The new status ('accepted', 'declined', 'completed')
-	 * @param array $additionalData Additional data to update (e.g., winner_pet_id, loser_pet_id)
-	 * @return UserPetsDuel|null The updated duel or null if not found
-	 * @throws PrintableException If the duel could not be updated
+	 * @param array<string, mixed> $extra other columns to write in the same update
+	 * @return bool false if the duel was missing or another request moved it first
 	 */
-	public function updateDuelStatus(int $duelId, string $status, array $additionalData = []): ?UserPetsDuel
+	public function transitionStatus(int $duelId, string $from, string $to, array $extra = []): bool
 	{
-		/** @var UserPetsDuel $duel */
-		$duel = $this->em->find('Sylphian\UserPets:UserPetsDuel', $duelId);
+		return $this->db()->update(
+			'xf_user_pets_duels',
+			['status' => $to] + $extra,
+			'duel_id = ? AND status = ?',
+			[$duelId, $from]
+		) === 1;
+	}
 
-		if (!$duel)
+	/**
+	 * Declines every pending or accepted duel the pets are in. A queued result job then finds the duel
+	 * declined and does nothing.
+	 *
+	 * @param list<int> $petIds
+	 */
+	public function declineOpenDuels(array $petIds): void
+	{
+		if (!$petIds)
 		{
-			return null;
+			return;
 		}
 
-		$duel->status = $status;
+		$db = $this->db();
+		$quoted = $db->quote($petIds);
+		$duels = $db->fetchPairs("
+			SELECT duel_id, status
+			FROM xf_user_pets_duels
+			WHERE status IN ('pending', 'accepted')
+				AND (challenger_pet_id IN ({$quoted}) OR opponent_pet_id IN ({$quoted}))
+		");
 
-		if ($status === 'completed')
+		foreach ($duels AS $duelId => $status)
 		{
-			$duel->completed_at = \XF::$time;
-
-			if (isset($additionalData['winner_pet_id']))
-			{
-				$duel->winner_pet_id = $additionalData['winner_pet_id'];
-			}
-
-			if (isset($additionalData['loser_pet_id']))
-			{
-				$duel->loser_pet_id = $additionalData['loser_pet_id'];
-			}
+			$this->transitionStatus((int) $duelId, $status, 'declined');
 		}
-
-		$duel->save();
-
-		return $duel;
 	}
 
 	/**

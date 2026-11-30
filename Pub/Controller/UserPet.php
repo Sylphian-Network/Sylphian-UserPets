@@ -73,6 +73,7 @@ class UserPet extends AbstractController
 			'happiness' => $pet->happiness,
 			'sleepiness' => $pet->sleepiness,
 			'state' => $pet->state,
+			'stateText' => \XF::phrase('sylphian_userpets_pet_state', ['pet_state' => $pet->state_label]),
 			// Pre-formatted phrases
 			'levelText' => \XF::phrase('sylphian_userpets_level', ['level' => $pet->level]),
 			'expNeededText' => \XF::phrase('sylphian_userpets_exp_to_level', ['exp' => $expNeeded]),
