@@ -64,6 +64,11 @@
         "version_string": "1.2.0",
         "hash": "f813790e52f96239de52c82abd7f2545"
     },
+    "public/sylphian_userpets_duel_respond.html": {
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "6cc3fb603af570cb78ed612e50282a68"
+    },
     "public/sylphian_userpets_other_widget.html": {
         "version_id": 1000010,
         "version_string": "1.0.0 Alpha",
