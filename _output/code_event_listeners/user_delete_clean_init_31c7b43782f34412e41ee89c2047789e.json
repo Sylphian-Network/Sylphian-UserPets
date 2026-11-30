@@ -1,0 +1,9 @@
+{
+    "event_id": "user_delete_clean_init",
+    "execute_order": 10,
+    "callback_class": "Sylphian\\UserPets\\Listener\\UserEvents",
+    "callback_method": "userDeleteCleanInit",
+    "active": true,
+    "hint": "",
+    "description": "Deletes tutorial progress when a user is deleted"
+}

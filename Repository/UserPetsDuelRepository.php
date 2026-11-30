@@ -142,6 +142,34 @@ class UserPetsDuelRepository extends Repository
 	}
 
 	/**
+	 * Declines every pending or accepted duel the pets are in. A queued result job then finds the duel
+	 * declined and does nothing.
+	 *
+	 * @param list<int> $petIds
+	 */
+	public function declineOpenDuels(array $petIds): void
+	{
+		if (!$petIds)
+		{
+			return;
+		}
+
+		$db = $this->db();
+		$quoted = $db->quote($petIds);
+		$duels = $db->fetchPairs("
+			SELECT duel_id, status
+			FROM xf_user_pets_duels
+			WHERE status IN ('pending', 'accepted')
+				AND (challenger_pet_id IN ({$quoted}) OR opponent_pet_id IN ({$quoted}))
+		");
+
+		foreach ($duels AS $duelId => $status)
+		{
+			$this->transitionStatus((int) $duelId, $status, 'declined');
+		}
+	}
+
+	/**
 	 * Send a duel challenge alert to a user
 	 *
 	 * @param UserPetsDuel $duel The duel entity
