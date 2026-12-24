@@ -23,6 +23,7 @@ use XF\Mvc\Entity\Structure;
  *
  * GETTERS
  * @property-read string $state_label
+ * @property-read string|null $custom_name
  *
  * RELATIONS
  * @property User $User
@@ -53,6 +54,7 @@ class UserPets extends Entity
 
 		$structure->getters = [
 			'state_label' => true,
+			'custom_name' => false,
 		];
 
 		$structure->relations = [
@@ -85,6 +87,13 @@ class UserPets extends Entity
 		);
 
 		return implode(', ', $labels);
+	}
+
+	public function getCustomName(): ?string
+	{
+		$name = (string) ($this->User?->Profile?->custom_fields['syl_userpets_custom_name'] ?? '');
+
+		return $name !== '' ? $name : null;
 	}
 
 	protected function _preSave(): void

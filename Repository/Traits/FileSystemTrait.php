@@ -24,9 +24,9 @@ trait FileSystemTrait
 			&& in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), ['png', 'gif', 'jpg', 'jpeg', 'webp'], true);
 	}
 
-	public function getBaseUrl(): string
+	public function getBaseUrl(bool $canonical = false): string
 	{
-		return \XF::app()->applyExternalDataUrl('assets/sylphian/userpets/spritesheets');
+		return \XF::app()->applyExternalDataUrl('assets/sylphian/userpets/spritesheets', $canonical);
 	}
 
 	public function getDevMirrorPath(): string
