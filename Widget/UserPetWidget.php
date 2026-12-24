@@ -25,6 +25,9 @@ class UserPetWidget extends AbstractWidget
 			return null; // Guests can't have pets
 		}
 
+		/** @var UserPetsSpritesheetRepository $ssRepo */
+		$ssRepo = $this->repository(UserPetsSpritesheetRepository::class);
+
 		$profileViewing = $this->contextParams['user']['user_id'] ?? null;
 
 		if ($profileViewing === null || $profileViewing === $visitor->user_id)
@@ -38,7 +41,7 @@ class UserPetWidget extends AbstractWidget
 			$repo = $this->repository(UserPetsRepository::class);
 			$pet = $repo->getOrCreatePet($visitor->user_id);
 
-			$renderConfig = $this->getSpritesheetRenderConfigForUser($visitor);
+			$renderConfig = $ssRepo->getRenderConfigForUser($visitor);
 
 			$actionUrl = $this->app()->router()->buildLink('userPets/actions');
 			$petManager = new PetManager($pet);
@@ -82,7 +85,7 @@ class UserPetWidget extends AbstractWidget
 			return $this->renderer('sylphian_userpets_own_widget', [
 				'widget'        => $widget,
 				'pet'           => $pet,
-				'customPetName' => $this->getCustomName($visitor),
+				'customPetName' => $pet->custom_name,
 				'actionUrl'     => $actionUrl,
 				'levelProgress' => $levelProgress,
 				'expNeeded'     => $expNeeded,
@@ -111,7 +114,7 @@ class UserPetWidget extends AbstractWidget
 				return null;
 			}
 
-			$renderConfig = $this->getSpritesheetRenderConfigForUser($profileUser);
+			$renderConfig = $ssRepo->getRenderConfigForUser($profileUser);
 
 			$petManager = new PetManager($pet);
 			try
@@ -133,7 +136,7 @@ class UserPetWidget extends AbstractWidget
 			return $this->renderer('sylphian_userpets_other_widget', [
 				'widget'        => $widget,
 				'pet'           => $pet,
-				'custom_pet_name' => $this->getCustomName($profileUser),
+				'custom_pet_name' => $pet->custom_name,
 				'levelProgress' => $levelProgress,
 				'expNeeded'     => $expNeeded,
 				'petRender'     => $renderConfig,
@@ -141,100 +144,5 @@ class UserPetWidget extends AbstractWidget
 				'scaleMax'      => \XF::options()->sylphian_userpets_scale_max ?? 1.0,
 			]);
 		}
-	}
-
-	/**
-	 * Resolve the spritesheet URL and DB-backed render config for a user.
-	 *
-	 * @param User|null $user
-	 * @return array{url:string, frame_width:int, frame_height:int, frames_per_animation:int, fps:int, usingDefault:bool}
-	 */
-	protected function getSpritesheetRenderConfigForUser(?User $user): array
-	{
-		$defaultIdRaw = (string) \XF::options()->sylphian_userpets_default_spritesheet;
-		$defaultId = strtolower(pathinfo($defaultIdRaw, PATHINFO_FILENAME));
-
-		if ($defaultId === '')
-		{
-			$defaultId = 'sylphian_spritesheet';
-		}
-
-		$selectedId = $defaultId;
-		$hadCustomSelection = false;
-
-		if ($user?->user_id)
-		{
-			$custom = trim((string) ($user->Profile->custom_fields['syl_userpets_spritesheet'] ?? ''));
-			if ($custom !== '')
-			{
-				$hadCustomSelection = true;
-				$selectedId = strtolower(pathinfo($custom, PATHINFO_FILENAME));
-			}
-		}
-
-		$defaultFilename  = $defaultId . '.png';
-		$selectedFilename = $selectedId . '.png';
-
-		/** @var UserPetsSpritesheetRepository $ssRepo */
-		$ssRepo = $this->repository('Sylphian\\UserPets:UserPetsSpritesheetRepository');
-
-		$selectedEntity = method_exists($ssRepo, 'findByFilename')
-			? $ssRepo->findByFilename($selectedFilename)
-			: null;
-
-		$basePath = rtrim($ssRepo->getBasePath(), DIRECTORY_SEPARATOR);
-		$selectedFileExists = is_file($basePath . DIRECTORY_SEPARATOR . $selectedFilename);
-
-		$fellBackToDefault = false;
-
-		if (!$selectedEntity && !$selectedFileExists)
-		{
-			$selectedFilename = $defaultFilename;
-			$fellBackToDefault = true;
-		}
-
-		$usingDefault = (!$hadCustomSelection) || $fellBackToDefault;
-
-		if (!$selectedEntity && method_exists($ssRepo, 'findByFilename'))
-		{
-			$selectedEntity = $ssRepo->findByFilename($selectedFilename);
-		}
-
-		$frameW = $selectedEntity?->frame_width ?: 192;
-		$frameH = $selectedEntity?->frame_height ?: 192;
-		$fpa    = $selectedEntity?->frames_per_animation ?: 4;
-		$fps    = $selectedEntity?->fps ?: 4;
-
-		$url = rtrim($ssRepo->getBaseUrl(), '/') . '/' . rawurlencode($selectedFilename);
-
-		return [
-			'url' => $url,
-			'frame_width' => $frameW,
-			'frame_height' => $frameH,
-			'frames_per_animation' => $fpa,
-			'fps' => $fps,
-			'usingDefault' => $usingDefault,
-		];
-	}
-
-	/**
-	 * Gets the custom pet name for that user.
-	 *
-	 * Uses the user's custom field value if set, otherwise falls back to null.
-	 *
-	 * @param User|null $user User entity or null
-	 * @return string|null The custom name or null
-	 */
-	protected function getCustomName(?User $user): string|null
-	{
-		$customName = null;
-
-		if ($user?->user_id)
-		{
-			$customFields = $user->Profile->custom_fields ?? [];
-			$customName = $customFields['syl_userpets_custom_name'] ?? null;
-		}
-
-		return $customName;
 	}
 }

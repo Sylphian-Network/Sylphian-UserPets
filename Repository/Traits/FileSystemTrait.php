@@ -12,9 +12,21 @@ trait FileSystemTrait
 		return File::canonicalizePath("$dataRoot/assets/sylphian/userpets/spritesheets");
 	}
 
-	public function getBaseUrl(): string
+	/**
+	 * Request values must pass this before they are joined to a spritesheet directory path.
+	 */
+	public function isPlainFilename(string $name): bool
 	{
-		return \XF::app()->applyExternalDataUrl('assets/sylphian/userpets/spritesheets');
+		return $name !== ''
+			&& $name === basename($name)
+			&& !str_starts_with($name, '.')
+			&& strpbrk($name, "/\\\0") === false
+			&& in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), ['png', 'gif', 'jpg', 'jpeg', 'webp'], true);
+	}
+
+	public function getBaseUrl(bool $canonical = false): string
+	{
+		return \XF::app()->applyExternalDataUrl('assets/sylphian/userpets/spritesheets', $canonical);
 	}
 
 	public function getDevMirrorPath(): string

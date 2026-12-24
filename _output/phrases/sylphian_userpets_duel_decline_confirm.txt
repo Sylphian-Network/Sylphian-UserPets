@@ -1,0 +1,1 @@
+Decline the duel challenge from {challenger}?

@@ -7,7 +7,7 @@ Check out the [wiki](https://github.com/Sylphian-Network/Sylphian-UserPets/wiki)
 ## Requirements
 - Xenforo 2.3.7
 - PHP 8.3
-- [Sylphian/Library 1.0.6](https://github.com/Sylphian-Network/Sylphian-Library)
+- [Sylphian/Library 1.2.0](https://github.com/Sylphian-Network/Sylphian-Library)
 - (Optional) [Sylphian/Leaderboard 1.0.0](https://github.com/Sylphian-Network/Sylphian-Leaderboard) Read about using it [here](https://github.com/Sylphian-Network/Sylphian-UserPets/wiki/Leaderboard-Support).
 
 ## Credit

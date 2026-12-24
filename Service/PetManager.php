@@ -82,38 +82,77 @@ class PetManager
 	 */
 	public function updateStats(): void
 	{
-		$elapsed = floor((\XF::$time - $this->pet->last_update) / 60);
-		$interval = max(1, \XF::options()->sylphian_userpets_stat_update_interval);
-
-		if ($elapsed < $interval)
+		$current = $this->getCurrentStats();
+		if ($current['last_update'] === $this->pet->last_update)
 		{
 			return;
 		}
 
-		$intervals = floor($elapsed / $interval);
-
 		foreach ($this->stats AS $key => $stat)
 		{
-			$stat->update($intervals);
-			$this->pet->$key = $stat->getValue();
+			$stat->setValue($current[$key]);
 		}
 
-		$this->determineState();
-		$this->pet->last_update = \XF::$time;
+		$this->pet->bulkSet($current);
 		$this->pet->save();
 	}
 
 	/**
-	 * Determines the pet's current state based on critical stats.
+	 * Works out the pet's stats as of now, without changing or saving the pet.
 	 *
-	 * If multiple stats are critical, their states are combined into a comma-separated string.
-	 * Defaults to 'Idle' if no stat is critical.
+	 * @return array{hunger: int, sleepiness: int, happiness: int, state: string, last_update: int}
 	 */
+	public function getCurrentStats(): array
+	{
+		$elapsed = intdiv(\XF::$time - $this->pet->last_update, 60);
+		$interval = max(1, (int) \XF::options()->sylphian_userpets_stat_update_interval);
+
+		if ($elapsed < $interval)
+		{
+			return [
+				'hunger' => $this->pet->hunger,
+				'sleepiness' => $this->pet->sleepiness,
+				'happiness' => $this->pet->happiness,
+				'state' => $this->pet->state,
+				'last_update' => $this->pet->last_update,
+			];
+		}
+
+		$intervals = intdiv($elapsed, $interval);
+
+		$stats = [];
+		foreach ($this->stats AS $key => $stat)
+		{
+			$stats[$key] = clone $stat;
+			$stats[$key]->update($intervals);
+		}
+
+		return [
+			'hunger' => $stats['hunger']->getValue(),
+			'sleepiness' => $stats['sleepiness']->getValue(),
+			'happiness' => $stats['happiness']->getValue(),
+			'state' => $this->getStateForStats($stats),
+			// Only advance by whole intervals, so the leftover minutes count towards the next update.
+			'last_update' => $this->pet->last_update + $intervals * $interval * 60,
+		];
+	}
+
 	protected function determineState(): void
+	{
+		$this->pet->state = $this->getStateForStats($this->stats);
+	}
+
+	/**
+	 * Returns the critical state keys joined with commas (e.g. 'hungry,tired'), or 'idle' when no stat is
+	 * critical. The renderer and UserPets::getStateLabel() both read these keys.
+	 *
+	 * @param array<string, Hunger|Sleepiness|Happiness> $stats
+	 */
+	protected function getStateForStats(array $stats): string
 	{
 		$activeStates = [];
 
-		foreach ($this->stats AS $stat)
+		foreach ($stats AS $stat)
 		{
 			if ($stat->isCritical())
 			{
@@ -121,7 +160,7 @@ class PetManager
 			}
 		}
 
-		$this->pet->state = $activeStates ? implode(', ', $activeStates) : 'Idle';
+		return $activeStates ? implode(',', $activeStates) : 'idle';
 	}
 
 	/**

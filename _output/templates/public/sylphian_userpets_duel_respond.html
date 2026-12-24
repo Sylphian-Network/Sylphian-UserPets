@@ -1,0 +1,21 @@
+<xf:title>{{ phrase('sylphian_userpets_duel_challenge_title') }}</xf:title>
+
+<xf:form action="{{ $accept ? link('userpetsduel/acceptchallenge') : link('userpetsduel/rejectchallenge') }}" class="block" ajax="true">
+	<div class="block-container">
+		<div class="block-body">
+			<xf:inforow rowtype="confirm">
+				<xf:if is="$accept">
+					{{ phrase('sylphian_userpets_duel_accept_confirm', {'challenger': $duel.ChallengerPet.User.username}) }}
+				<xf:else />
+					{{ phrase('sylphian_userpets_duel_decline_confirm', {'challenger': $duel.ChallengerPet.User.username}) }}
+				</xf:if>
+			</xf:inforow>
+		</div>
+		<xf:if is="$accept">
+			<xf:submitrow icon="fa-swords" submit="{{ phrase('accept') }}" rowtype="simple" />
+		<xf:else />
+			<xf:submitrow icon="cancel" submit="{{ phrase('sylphian_userpets_decline') }}" rowtype="simple" />
+		</xf:if>
+	</div>
+	<xf:hiddenval name="duel_id">{$duel.duel_id}</xf:hiddenval>
+</xf:form>

@@ -23,7 +23,19 @@
     "sylphian_leaderboard_providers_67d03f14defad5732cde2a1e6d670aad.json": {
         "hash": "caa02a7bf4626652b259ac39afc42f40"
     },
+    "sylphian_library_log_permission_7072f8ec9cb931286d16b088fb9c556c.json": {
+        "hash": "d2926fd4ad66d47355f98d3cdfde9e59"
+    },
     "templater_macro_pre_render_c082843a6c070b78be4a44473c3395c9.json": {
         "hash": "d98ebd7b39b15982476313adcc534ceb"
+    },
+    "user_delete_clean_init_31c7b43782f34412e41ee89c2047789e.json": {
+        "hash": "1018dc1ec62350c10148d8c3ca3d6de8"
+    },
+    "user_delete_clean_steps_4eca979d4b54283e60d10677fb1e47c0.json": {
+        "hash": "8a2024765cdae10d6ffd04ba793c64bc"
+    },
+    "user_merge_combine_5db6e206835dec423e9ae870061cbb5c.json": {
+        "hash": "2c50c3b7e62ff620aa4ac5136ec50bf3"
     }
 }

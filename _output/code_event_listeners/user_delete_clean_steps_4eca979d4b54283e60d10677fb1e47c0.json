@@ -1,0 +1,9 @@
+{
+    "event_id": "user_delete_clean_steps",
+    "execute_order": 10,
+    "callback_class": "Sylphian\\UserPets\\Listener\\UserEvents",
+    "callback_method": "userDeleteCleanSteps",
+    "active": true,
+    "hint": "",
+    "description": "Declines open duels and deletes the pet when a user is deleted"
+}

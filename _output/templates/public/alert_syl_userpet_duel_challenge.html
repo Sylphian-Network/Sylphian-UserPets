@@ -1,13 +1,13 @@
-{{ $extra.challenger_name }} has challenged your pet to a duel!<br>
+{{ phrase('sylphian_userpets_alert_duel_challenge', {'challenger': $extra.challenger_name ?: phrase('unknown')}) }}<br>
 <div class="u-mTop5">
     <a href="{{ link('userpetsduel/acceptchallenge', null, {'duel_id': $extra.duel_id}) }}" 
        class="button button--primary button--small"
-       data-xf-click="ajax">
+       data-xf-click="overlay">
         {{ phrase('accept') }}
     </a>
     <a href="{{ link('userpetsduel/rejectchallenge', null, {'duel_id': $extra.duel_id}) }}" 
        class="button button--small"
-       data-xf-click="ajax">
-        {{ phrase('decline') }}
+       data-xf-click="overlay">
+        {{ phrase('sylphian_userpets_decline') }}
     </a>
 </div>

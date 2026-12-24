@@ -17,7 +17,8 @@ XF.PetActions = XF.Element.newHandler({
         this.cooldownDisplay = this.container.querySelector('.cooldown-timer');
         this.cooldownTimer = this.container.querySelector('.js-pet-cooldown-timer');
 
-        this.currentLevel = parseInt(this.container.querySelector('.petStats .u-alignCenter div:first-child').textContent.match(/\d+/)[0]);
+        const levelSource = this.container.querySelector('[data-level]');
+        this.currentLevel = levelSource ? parseInt(levelSource.getAttribute('data-level')) || 1 : 1;
 
         for (let i = 0; i < this.buttons.length; i++) {
             this.buttons[i].addEventListener('click', this.performAction.bind(this));
@@ -37,16 +38,23 @@ XF.PetActions = XF.Element.newHandler({
 
         XF.ajax('post', this.options.actionUrl, {
             action: action
-        }, XF.proxy(this, 'actionComplete'), {
+        }, XF.proxy(function(data) {
+            this.actionComplete(data, action);
+        }, this), {
             skipDefaultSuccess: true
         });
 
         this.disableButtons();
     },
 
-    actionComplete: function(data) {
+    actionComplete: function(data, action) {
         if (data.success) {
             this.updatePetStats(data);
+
+            this.container.dispatchEvent(new CustomEvent('pet:action', {
+                bubbles: true,
+                detail: {action: action, state: data.state}
+            }));
 
             const cooldownTime = data.cooldownTime || this.options.cooldown;
             this.startCooldownTimer(cooldownTime);
@@ -85,6 +93,13 @@ XF.PetActions = XF.Element.newHandler({
             sleepinessBar.querySelector('.petProgressBar-label').textContent = data.sleepiness + '/100';
         }
 
+        if (data.stateText) {
+            const stateName = this.container.querySelector('.petStateName');
+            if (stateName) {
+                stateName.textContent = data.stateText;
+            }
+        }
+
         if (data.level !== undefined && data.levelText) {
             const levelText = this.container.querySelector('.petStats .u-alignCenter div:first-child');
             if (levelText) {
@@ -118,7 +133,8 @@ XF.PetActions = XF.Element.newHandler({
             }
         }
 
-        document.dispatchEvent(new CustomEvent('petLevelChanged', {
+        this.container.dispatchEvent(new CustomEvent('pet:level', {
+            bubbles: true,
             detail: {
                 level: this.currentLevel
             }
