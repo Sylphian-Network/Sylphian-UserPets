@@ -1,0 +1,1 @@
+Covers reading the details of users' pets.

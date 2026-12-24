@@ -8,6 +8,7 @@ use Sylphian\UserPets\Entity\UserPetsSpritesheet;
 use Sylphian\UserPets\Repository\Traits\FileSystemTrait;
 use Sylphian\UserPets\Repository\Traits\MirrorOperationsTrait;
 use Sylphian\UserPets\Repository\Traits\SpritesheetFinderTrait;
+use XF\Entity\User;
 use XF\Http\Upload;
 use XF\Mvc\Entity\Repository;
 use XF\PrintableException;
@@ -554,6 +555,46 @@ class UserPetsSpritesheetRepository extends Repository
 
 		$key = $this->makeChoiceKeyBase($value);
 		return isset($map[$key]) ? $key : null;
+	}
+
+	/**
+	 * Resolves the spritesheet a user's pet is drawn with, falling back to the default when their choice
+	 * is blank or its file or record is missing.
+	 *
+	 * @param array<string, UserPetsSpritesheet>|null $choiceMap from getChoiceMap(), to save a query
+	 * @return array{url: string, title: string, frame_width: int, frame_height: int, frames_per_animation: int, fps: int, usingDefault: bool}
+	 */
+	public function getRenderConfigForUser(?User $user, bool $canonical = false, ?array $choiceMap = null): array
+	{
+		$choiceMap ??= $this->getChoiceMap();
+		$basePath = rtrim($this->getBasePath(), DIRECTORY_SEPARATOR);
+
+		$usableRow = function (string $value) use ($choiceMap, $basePath): ?UserPetsSpritesheet
+		{
+			$key = $this->resolveChoiceKey($value, $choiceMap);
+			$row = $key !== null ? $choiceMap[$key] : null;
+			return ($row && is_file($basePath . DIRECTORY_SEPARATOR . $row->filename)) ? $row : null;
+		};
+
+		$selected = $user?->user_id
+			? $usableRow((string) ($user->Profile->custom_fields['syl_userpets_spritesheet'] ?? ''))
+			: null;
+
+		$spritesheet = $selected
+			?? $usableRow((string) \XF::options()->sylphian_userpets_default_spritesheet)
+			?? $usableRow('sylphian_spritesheet');
+
+		$filename = $spritesheet?->filename ?? 'sylphian_spritesheet.png';
+
+		return [
+			'url' => rtrim($this->getBaseUrl($canonical), '/') . '/' . rawurlencode($filename),
+			'title' => $spritesheet?->title ?: pathinfo($filename, PATHINFO_FILENAME),
+			'frame_width' => $spritesheet?->frame_width ?: 192,
+			'frame_height' => $spritesheet?->frame_height ?: 192,
+			'frames_per_animation' => $spritesheet?->frames_per_animation ?: 4,
+			'fps' => $spritesheet?->fps ?: 4,
+			'usingDefault' => !$selected,
+		];
 	}
 
 	protected function makeChoiceKeyBase(string $filename): string
