@@ -31,6 +31,40 @@ class UserPetsRepository extends Repository
 	}
 
 	/**
+	 * Gets the pets other people may see. Users who turned their pet off, were deleted or have no pet are
+	 * left out.
+	 *
+	 * @param list<int> $userIds
+	 * @return array<int, UserPets> user ID => pet
+	 */
+	public function getVisiblePets(array $userIds): array
+	{
+		if (!$userIds)
+		{
+			return [];
+		}
+
+		$pets = $this->finder('Sylphian\UserPets:UserPets')
+			->with('User', true)
+			->with('User.Profile')
+			->where('user_id', $userIds)
+			->order('user_id')
+			->fetch();
+
+		$visible = [];
+		/** @var UserPets $pet */
+		foreach ($pets AS $pet)
+		{
+			if (!UserPetOptOut::isDisabledForUser($pet->User))
+			{
+				$visible[$pet->user_id] = $pet;
+			}
+		}
+
+		return $visible;
+	}
+
+	/**
 	 * Create a new pet for a user
 	 *
 	 * @param int $userId The user ID

@@ -59,6 +59,12 @@
         "version_string": "1.0.0 Alpha",
         "hash": "c7c1b2abbdf624e069ea05a6bae0ea1f"
     },
+    "api_scope.sylphian_userpets_read.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "4376ddd2da8b80ca294bff4955af0400"
+    },
     "option.sylphian_userpets_base_coefficient.txt": {
         "global_cache": false,
         "version_id": 1000010,
@@ -598,6 +604,12 @@
         "version_id": 1020070,
         "version_string": "1.2.0",
         "hash": "582368ac8232617ead14ac74ccc40ea9"
+    },
+    "sylphian_userpets_api_too_many_user_ids.txt": {
+        "global_cache": false,
+        "version_id": 1020070,
+        "version_string": "1.2.0",
+        "hash": "3a139e9dcf07399a2316844de6cbf5d9"
     },
     "sylphian_userpets_cannot_challenge_self.txt": {
         "global_cache": false,
